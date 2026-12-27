@@ -1,0 +1,13 @@
+/* Alertas de máquinas: tarjetas, aviso fijo en rojo y alta de notificaciones. */
+.m-badge.m-red { background: var(--m-red-bg); color: var(--m-red-ink); }
+.al-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.al-card { border-left: 5px solid var(--m-line); }
+.al-card.is-open { border-left-color: var(--m-red-ink); }
+.al-card > p { margin: 10px 0 4px; line-height: 1.6; }
+.al-push .qj-actions { flex-wrap: wrap; }
+.al-banner { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; margin-bottom: 19px; padding: 15px 19px; border-radius: 11px;
+  background: var(--m-red-ink); color: #fff; font-weight: 700; font-size: 14px; line-height: 1.4; border: 0; cursor: pointer; animation: al-pulse 1.6s ease-in-out infinite; }
+.management-dark .al-banner { color: #2a0f0d; }
+.al-banner span { flex: 1; }
+.al-banner small { font-weight: 600; opacity: .85; white-space: nowrap; }
+@keyframes al-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgba(161, 45, 37, .55); } 50% { box-shadow: 0 0 0 9px rgba(161, 45, 37, 0); } }

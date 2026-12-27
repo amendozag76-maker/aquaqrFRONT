@@ -3,6 +3,9 @@ import MachineMaintenance, { MaintenanceAlerts } from './MachineMaintenance';
 import PartnerSettlements from './PartnerSettlements';
 import Courtesies from './Courtesies';
 import Complaints from './Complaints';
+import Alerts from './Alerts';
+import { playAlarm } from '../../lib/panelAlerts';
+import './alerts.css';
 import UsersRoles from './UsersRoles';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth, useClerk } from '@clerk/react';
@@ -30,7 +33,7 @@ const sections = [
   { key: 'qr', label: 'Código QR', icon: 'QrCode' },
   { key: 'maintenance', label: 'Mantenimiento', icon: 'SprayCan' },
 ];
-const adminPages = [{ key: 'machines', label: 'Máquinas', icon: 'Boxes' }, { key: 'partners', label: 'Socios', icon: 'Users' }, { key: 'users', label: 'Usuarios y permisos', icon: 'UserCog' }, { key: 'settlements', label: 'Cortes', icon: 'ReceiptText' },
+const adminPages = [{ key: 'machines', label: 'Máquinas', icon: 'Boxes' }, { key: 'alerts', label: 'Alertas', icon: 'BellRing' }, { key: 'partners', label: 'Socios', icon: 'Users' }, { key: 'users', label: 'Usuarios y permisos', icon: 'UserCog' }, { key: 'settlements', label: 'Cortes', icon: 'ReceiptText' },
   { key: 'complaints', label: 'Quejas', icon: 'MessageSquareWarning' }, { key: 'courtesies', label: 'Cortesías', icon: 'Gift' }, { key: 'rates', label: 'Tarifas Premium', icon: 'Crown' }, { key: 'promotions', label: 'Promociones', icon: 'Gift' }];
 
 const AGUA24_WHATSAPP = import.meta.env.VITE_AGUA24_WHATSAPP || '524423397585';
@@ -51,7 +54,7 @@ export default function WaterMonitor() {
   const access = useManagementAccess(), isAdmin = access?.role === 'ADMIN';
   const { setTelemetryEnabled } = useDispenseFlow();
   const params = new URLSearchParams(location.search);
-  const page = isAdmin && ['partners', 'users', 'rates', 'promotions', 'settlements', 'courtesies', 'complaints'].includes(params.get('view')) ? params.get('view')
+  const page = isAdmin && ['partners', 'users', 'rates', 'promotions', 'settlements', 'courtesies', 'complaints', 'alerts'].includes(params.get('view')) ? params.get('view')
     : !isAdmin && ['settlements', 'courtesies', 'complaints'].includes(params.get('view')) ? params.get('view') : 'machines';
   const selectedId = page === 'machines' ? params.get('machineId') : null;
   const section = params.get('premiumPayment') ? 'premium' : ['controls', 'premium', 'settings', 'qr', 'maintenance', ...(isAdmin ? ['assignment'] : [])].includes(params.get('section')) ? params.get('section') : 'controls';
@@ -61,6 +64,28 @@ export default function WaterMonitor() {
     try { const data = await request('/api/complaints/manage/count'); setOpenComplaints(Number(data.open) || 0); } catch { /* sin conteo si aún no existe */ }
   }, [request]);
   useEffect(() => { loadComplaintCount(); const timer = setInterval(loadComplaintCount, 60000); return () => clearInterval(timer); }, [loadComplaintCount]);
+  // Alertas de máquinas (solo administrador): aviso rojo fijo y alarma cuando llega una nueva.
+  const [openAlerts, setOpenAlerts] = useState(0);
+  const lastAlertCount = React.useRef(null);
+  const loadAlertCount = useCallback(async () => {
+    if (!isAdmin) return;
+    try {
+      const data = await request('/api/alerts/manage/count'); const open = Number(data.open) || 0;
+      if (lastAlertCount.current !== null && open > lastAlertCount.current) playAlarm();
+      lastAlertCount.current = open; setOpenAlerts(open);
+    } catch { /* sin conteo si aún no existe */ }
+  }, [isAdmin, request]);
+  useEffect(() => { loadAlertCount(); const timer = setInterval(loadAlertCount, 30000); return () => clearInterval(timer); }, [loadAlertCount]);
+  useEffect(() => {
+    if (!('serviceWorker' in navigator)) return undefined;
+    const onMessage = (event) => { if (event.data?.type === 'agua24-alert') { playAlarm(); loadAlertCount(); } };
+    navigator.serviceWorker.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onMessage);
+  }, [loadAlertCount]);
+  useEffect(() => {
+    const base = 'AGUA/24';
+    document.title = openAlerts > 0 ? `(${openAlerts}) ⚠️ Alerta · ${base}` : base;
+  }, [openAlerts]);
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem(THEME_KEY) === 'true');
   const [partners, setPartners] = useState([]), [partnersLoading, setPartnersLoading] = useState(isAdmin), [partnersError, setPartnersError] = useState('');
   const [search, setSearch] = useState(''), [filter, setFilter] = useState('all'), [listPage, setListPage] = useState(1);
@@ -108,13 +133,14 @@ export default function WaterMonitor() {
 
   return <div className={`management-panel management-workspace ${darkMode ? 'management-dark' : 'management-light'}`}>
     <aside className="m-sidebar"><div className="m-brand"><Agua24Brand className="m-brand-logo" showTagline={false} /></div><div className="m-workspace-label"><span className="m-workspace-dot" />{isAdmin ? 'Administración' : 'Espacio de socio'}</div>
-      <nav className="m-sidebar-nav" aria-label={isAdmin ? 'Panel de administrador' : 'Panel de socio'}>{navigation.map((item) => <button key={item.key} className={page === item.key ? 'is-current' : ''} aria-current={page === item.key ? 'page' : undefined} onClick={() => go(item.key)} disabled={blocked}><Icon name={item.icon} size={20} /><span>{item.label}</span>{item.key === 'machines' && <small>{fleet.length}</small>}{item.key === 'complaints' && openComplaints > 0 && <small className="m-count-alert" aria-label={`${openComplaints} quejas abiertas`}>{openComplaints}</small>}</button>)}</nav>
+      <nav className="m-sidebar-nav" aria-label={isAdmin ? 'Panel de administrador' : 'Panel de socio'}>{navigation.map((item) => <button key={item.key} className={page === item.key ? 'is-current' : ''} aria-current={page === item.key ? 'page' : undefined} onClick={() => go(item.key)} disabled={blocked}><Icon name={item.icon} size={20} /><span>{item.label}</span>{item.key === 'machines' && <small>{fleet.length}</small>}{item.key === 'complaints' && openComplaints > 0 && <small className="m-count-alert" aria-label={`${openComplaints} quejas abiertas`}>{openComplaints}</small>}{item.key === 'alerts' && openAlerts > 0 && <small className="m-count-alert" aria-label={`${openAlerts} alertas pendientes`}>{openAlerts}</small>}</button>)}</nav>
       <div className="m-sidebar-note"><Icon name={isAdmin ? 'ShieldCheck' : 'Sparkles'} size={24} /><h2>{isAdmin ? 'Todo, por máquina.' : 'Tu operación, clara.'}</h2><p>{isAdmin ? 'Abre una máquina para editarla, controlar sus componentes o asignar su socio.' : 'Tus controles siempre están incluidos. Premium agrega estadísticas a cada máquina.'}</p></div>
       <button type="button" className="m-button m-buy-water" onClick={() => navigate('/home-dashboard')}><Icon name="Droplets" size={17} />Comprar agua</button>
       <div className="m-sidebar-account"><span className="m-avatar">{(access?.name || (isAdmin ? 'AD' : 'SO')).slice(0, 2).toUpperCase()}</span><div><strong>{access?.name || (isAdmin ? 'Administrador' : 'Socio')}</strong><span>{isAdmin ? 'Acceso administrativo' : 'Solo tus máquinas'}</span></div></div>
     </aside>
     <div className="m-main-shell"><header className="m-topbar"><div><Icon name={isAdmin ? 'ShieldCheck' : 'LayoutDashboard'} size={17} /><span>{isAdmin ? 'Panel de administrador' : 'Panel de socio'}</span><span className="m-topbar-divider">/</span><strong>{machine?.name || navigation.find((item) => item.key === page)?.label}</strong></div><div className="m-topbar-actions"><button className="m-icon-button" onClick={refreshAll} disabled={blocked} aria-label="Actualizar panel" title="Actualizar panel"><Icon name="RefreshCw" size={18} /></button><button className="m-icon-button" onClick={() => setDarkMode((value) => !value)} aria-label={darkMode ? 'Usar tema claro' : 'Usar tema oscuro'} title={darkMode ? 'Tema claro' : 'Tema oscuro'}><Icon name={darkMode ? 'Sun' : 'Moon'} size={18} /></button>{isSignedIn && <button className="m-button" onClick={() => navigate('/user-profile-settings')} disabled={blocked} aria-label="Mi perfil: datos y contraseña" title="Mi perfil: datos y contraseña"><Icon name="UserRound" size={16} /><span>Perfil</span></button>}<button className="m-button m-logout" onClick={logout} disabled={blocked}><Icon name="LogOut" size={16} /><span>Salir</span></button></div></header>
       <main className="m-main" id="management-content">
+        {isAdmin && openAlerts > 0 && page !== 'alerts' && <button type="button" className="al-banner" role="alert" onClick={() => go('alerts')}><Icon name="Siren" size={22} /><span>{openAlerts === 1 ? 'Hay 1 alerta de máquina pendiente' : `Hay ${openAlerts} alertas de máquina pendientes`}: revisa y compensa al cliente.</span><small>Ver alertas →</small></button>}
         {ops.error && <p role="alert" className="m-notice m-error">{ops.error} <button onClick={ops.refresh}>Reintentar</button></p>}
         {partnersError && isAdmin && <p role="alert" className="m-notice m-error">{partnersError} <button onClick={loadPartners}>Reintentar cargar socios</button></p>}
         {page === 'machines' && !selectedId && <div className="m-page-enter" key="fleet"><section className="m-fleet-hero"><div><p className="m-kicker">{isAdmin ? 'CENTRO DE OPERACIONES' : 'BIENVENIDO A TU ESPACIO'}</p><h1>{isAdmin ? 'Cada máquina, en orden.' : 'Tus máquinas, bajo control.'}</h1><p>{isAdmin ? 'Abre una máquina para ver sus controles, editarla o asignar su socio responsable.' : 'Elige una máquina para controlarla, ajustar su agua o consultar su Premium.'}</p></div><div className="m-hero-art" aria-hidden="true"><span className="m-orbit m-orbit-one" /><span className="m-orbit m-orbit-two" /><MachineModel machine={fleet[0] || { id: 'AGUA/24' }} /><span className="m-hero-art-caption"><Icon name="Droplets" size={16} />AGUA / 24 · Conectada contigo</span></div></section>
@@ -141,6 +167,7 @@ export default function WaterMonitor() {
         {page === 'settlements' && <div className="m-page-enter" key="settlements"><PartnerSettlements isAdmin={isAdmin} request={request} partners={partners} initialMonth={/^\d{4}-\d{2}$/.test(params.get('month') || '') ? params.get('month') : undefined} /></div>}
         {isAdmin && page === 'users' && <div className="m-page-enter" key="users"><UsersRoles request={request} onChanged={loadPartners} /></div>}
         {page === 'complaints' && <div className="m-page-enter" key="complaints"><Complaints isAdmin={isAdmin} request={request} machines={summary.machines || []} onCountChange={loadComplaintCount} /></div>}
+        {isAdmin && page === 'alerts' && <div className="m-page-enter" key="alerts"><Alerts request={request} machines={summary.machines || []} onCountChange={loadAlertCount} /></div>}
         {page === 'courtesies' && <div className="m-page-enter" key="courtesies"><Courtesies isAdmin={isAdmin} request={request} machines={summary.machines} /></div>}
         {isAdmin && page === 'rates' && <div className="m-page-enter" key="rates"><PremiumRates request={request} /></div>}
         {isAdmin && page === 'promotions' && <div className="m-page-enter" key="promotions"><PromotionSettings promotions={summary.promotions} request={request} onChanged={ops.refresh} /></div>}
