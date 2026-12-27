@@ -8,6 +8,7 @@ import { useUser, useAuth } from '@clerk/react';
 import BottomTabNavigation from '../../components/ui/BottomTabNavigation';
 import NotificationToast from '../../components/ui/NotificationToast';
 import BalanceCard from './components/BalanceCard';
+import HostCounterButton from './components/HostCounterButton';
 import { useDispenseFlow } from '../water-dispensing-control/FlowProvider';
 
 import Icon from '../../components/AppIcon';
@@ -342,6 +343,7 @@ const HomeDashboard = () => {
       <main className="home-dashboard-main mx-auto w-full max-w-7xl px-3 py-3 sm:px-5">
         <SeasonalGreeting />
         <SanitizationTaskBanner />
+        <HostCounterButton />
         <div className="h-full min-h-0">
           <section className="relative h-full overflow-hidden rounded-3xl bg-sky-50/60 p-2">
             <div className="absolute -left-10 top-10 h-24 w-24 rounded-full bg-sky-200/40 blur-2xl" />
