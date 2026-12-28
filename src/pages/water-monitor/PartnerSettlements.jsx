@@ -197,11 +197,11 @@ function MonthlySummary({ isAdmin, request, partners, onClose, initialMonth }) {
       {error && <p role="alert" className="m-notice m-error">{error}</p>}
       {totals && <>
         <table className="st-sheet-table"><thead><tr><th>Máquina</th><th>Garrafones</th><th>Venta</th><th>%</th><th>Participación</th></tr></thead>
-          <tbody>{data.machines.length ? data.machines.map((line) => <tr key={line.machineId}><td>{line.machine?.name || line.machineId}<small>{line.machine?.address || line.machine?.location || ''}</small><small>{ruleText(line.rule)}</small>{line.promoExcludedCents > 0 && <small>No incluye {money(line.promoExcludedCents)} pagados con saldo de promoción</small>}</td><td>{line.garrafones}</td><td>{money(line.salesCents)}</td><td>{line.percent}%</td><td>{money(line.shareCents)}</td></tr>)
+          <tbody>{data.machines.length ? data.machines.map((line) => <tr key={line.machineId}><td>{line.machine?.name || line.machineId}<small>{line.machine?.address || line.machine?.location || ''}</small><small>{ruleText(line.rule)}</small>{line.promoExcludedCents > 0 && <small>No incluye {money(line.promoExcludedCents)} pagados con saldo de promoción</small>}</td><td>{garrafones(line.countedLiters)}{garrafones(line.countedLiters) !== line.garrafones && <small>{line.garrafones} completos para la escala</small>}</td><td>{money(line.salesCents)}</td><td>{line.percent}%</td><td>{money(line.shareCents)}</td></tr>)
             : <tr><td colSpan={5} className="st-muted">Sin ventas en este mes.</td></tr>}</tbody></table>
         <div className="st-sheet-totals">
           <div><span>Venta total del mes</span><strong>{money(totals.salesCents)}</strong></div>
-          <div><span>Garrafones</span><strong>{totals.garrafones}</strong></div>
+          <div><span>Garrafones{garrafones(totals.countedLiters) !== totals.garrafones ? ` (${totals.garrafones} completos para la escala)` : ''}</span><strong>{garrafones(totals.countedLiters)}</strong></div>
           <div><span>Porcentaje aplicado</span><strong>{totals.percent != null ? `${totals.percent}%` : 'Por máquina'}</strong></div>
           <div><span>Subtotal (participación del socio)</span><strong>{money(totals.shareCents)}</strong></div>
           <div><span>IVA</span><strong>{money(totals.ivaCents)}</strong></div>
