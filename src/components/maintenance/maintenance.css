@@ -152,3 +152,8 @@
 .tr-machine .tr-choice button.is-on, .tr-test .tr-choice button.is-on { background: var(--tr-t); border-color: var(--tr-t); }
 .tr-machine .tr-test + .tr-test, .tr-samples .tr-test + .tr-test { margin-top: 2px; }
 .tr-cam.is-optional { border-color: color-mix(in srgb, var(--tr-t) 45%, var(--mt-line)); color: var(--tr-t); }
+
+/* Días fijos de la limpieza semanal */
+.mt-subtitle { margin: 22px 0 4px; font-size: 15px; font-weight: 700; }
+.mt-weekdays { flex-wrap: wrap; margin: 10px 0 12px; }
+.mt-weekdays button { min-width: 52px; justify-content: center; }
