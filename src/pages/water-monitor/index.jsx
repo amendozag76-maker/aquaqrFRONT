@@ -4,6 +4,7 @@ import PartnerSettlements from './PartnerSettlements';
 import Courtesies from './Courtesies';
 import Complaints from './Complaints';
 import Alerts from './Alerts';
+import ChannelSplit from './ChannelSplit';
 import { playAlarm } from '../../lib/panelAlerts';
 import './alerts.css';
 import UsersRoles from './UsersRoles';
