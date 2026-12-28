@@ -20,7 +20,7 @@ const SAMPLE_TESTS = [
   { icon: 'Gauge', test: 'TDS', note: 'Medidor de pluma · foto del número', tone: 'tds', fields: [
     { key: 'tdsIn', point: 'Entrada', unit: 'ppm', label: 'TDS de entrada (ppm)', type: 'number', photo: 'required', range: { max: 1000 }, hint: 'NOM-127: máx. 1,000 ppm' },
     { key: 'tdsSoft', point: 'Suavizador', unit: 'ppm', label: 'TDS después del suavizador (ppm)', type: 'number', photo: 'required', hint: 'Control interno' },
-    { key: 'tdsOut', point: 'Salida', unit: 'ppm', label: 'TDS del producto (ppm)', type: 'number', photo: 'required', range: { max: 350 }, hint: 'Control interno: máx. 350 (norma NOM-127: 1,000)' },
+    { key: 'tdsOut', point: 'Salida', unit: 'ppm', label: 'TDS del producto (ppm)', type: 'number', photo: 'required', range: { max: 350 }, target: { min: 120, max: 200 }, hint: 'Objetivo de sabor: 120 – 200 · control interno máx. 350 (NOM-127: 1,000)' },
   ] },
   { icon: 'FlaskConical', test: 'Dureza', note: 'Kit de gotas · solo el número', tone: 'hard', fields: [
     { key: 'hardnessIn', point: 'Entrada', unit: 'mg/L', label: 'Dureza de entrada (mg/L)', type: 'number', photo: 'none', range: { max: 500 }, hint: 'NOM-127: máx. 500 mg/L' },
@@ -105,8 +105,6 @@ export function TechnicalForm({ onSubmit }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(null), [tried, setTried] = useState(false);
   const set = (key, value) => { setValues((current) => ({ ...current, [key]: value })); setError(''); };
   const applies = (field) => !field.when || field.when(values);
-  const tdsIn = Number(values.tdsIn), tdsOut = Number(values.tdsOut);
-  const rejection = tdsIn > 0 && !isEmpty(values.tdsOut) ? Math.round((1 - tdsOut / tdsIn) * 1000) / 10 : null;
   const readPhoto = async (event) => { const file = event.target.files?.[0]; event.target.value = ''; return file ? imageFileToDataUrl(file) : null; };
   const addFieldPhoto = (key) => async (event) => {
     try { const data = await readPhoto(event); if (data) setPhotos((current) => ({ ...current, [key]: [...(current[key] || []), data].slice(0, MAX_FIELD_PHOTOS) })); setError(''); }
@@ -129,17 +127,18 @@ export function TechnicalForm({ onSubmit }) {
     try { const data = await onSubmit({ readings, photos: { byField, extra }, notes }); setSaved(data?.record?.data || {}); }
     catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
-  if (saved) return <div className="mt-success" role="status"><Icon name="CircleCheck" size={22} /><div><strong>Revisión técnica guardada</strong><span>{saved.rejectionPercent != null ? `Rechazo de membrana: ${saved.rejectionPercent}%` : 'Registro guardado.'}{saved.outOfRange?.length ? ` · Fuera de rango: ${saved.outOfRange.map((key) => FIELD_LABELS[key] || key).join(', ')}` : ''}</span></div></div>;
+  if (saved) return <div className="mt-success" role="status"><Icon name="CircleCheck" size={22} /><div><strong>Revisión técnica guardada</strong><span>Registro guardado.{saved.offTarget?.length ? ` · Fuera del objetivo de sabor: ${saved.offTarget.map((key) => FIELD_LABELS[key] || key).join(', ')}` : ''}{saved.outOfRange?.length ? ` · Fuera de rango: ${saved.outOfRange.map((key) => FIELD_LABELS[key] || key).join(', ')}` : ''}</span></div></div>;
   const pending = needed.filter(photoMissing).length;
   const filled = needed.filter((field) => field.type !== 'photo' && !isEmpty(values[field.key])).length;
   const total = needed.filter((field) => field.type !== 'photo').length;
   const row = (field, title, sub) => {
     const bad = outOfRange(field, values[field.key]);
+    const offTarget = !bad && field.target && !isEmpty(values[field.key]) && (Number(values[field.key]) < field.target.min || Number(values[field.key]) > field.target.max);
     const rule = photoRule(field, values);
     const missingValue = tried && field.type !== 'photo' && isEmpty(values[field.key]);
     const id = `tech-${field.key}`;
     return <div key={field.key} className={`tr-row${bad ? ' is-out' : ''}${missingValue ? ' is-missing' : ''}${field.type === 'bool' || field.type === 'select' ? ' is-choice' : ''}`}>
-      <div className="tr-label"><label htmlFor={id} id={`${id}-l`}>{title}</label>{bad ? <small className="mt-out">Fuera de rango · {field.hint}</small> : (sub || field.hint) && <small>{sub || field.hint}</small>}</div>
+      <div className="tr-label"><label htmlFor={id} id={`${id}-l`}>{title}</label>{bad ? <small className="mt-out">Fuera de rango · {field.hint}</small> : offTarget ? <small className="mt-offtarget">Fuera del objetivo de sabor ({field.target.min} – {field.target.max}) · ajusta la mezcla del suavizador</small> : (sub || field.hint) && <small>{sub || field.hint}</small>}</div>
       <div className="tr-input">
         {field.type === 'number' && <div className="tr-num"><input id={id} type="number" inputMode="decimal" step="any" min="0" placeholder="—" value={values[field.key] ?? ''} onChange={(event) => set(field.key, event.target.value)} aria-invalid={bad || undefined} />{field.unit && <span>{field.unit}</span>}</div>}
         {(field.type === 'bool' || field.type === 'select') && <Choice id={`${id}-l`} field={field} value={values[field.key]} onChange={(value) => set(field.key, value)} />}
@@ -157,7 +156,6 @@ export function TechnicalForm({ onSubmit }) {
       {SAMPLE_TESTS.map((group) => <div key={group.test} className={`tr-test tr-tone-${group.tone}`}>
         <div className="tr-test-head"><strong><Icon name={group.icon} size={17} />{group.test}</strong><small>{group.note}</small></div>
         {group.fields.filter(applies).map((field) => row(field, field.point))}
-        {group.test === 'TDS' && rejection !== null && <p className="tr-calc">Rechazo de membrana: <strong>{rejection}%</strong></p>}
       </div>)}
     </section>
 
@@ -345,7 +343,7 @@ export default function MachineMaintenance({ machine, isAdmin, request }) {
       {!data.records.length ? <p className="mt-hint">Todavía no hay registros.</p> : <ul className="mt-log">{data.records.map((record) => <li key={record.id}>
         <div><strong>{record.kind === 'EVENT' ? record.data?.eventLabel || KIND_LABELS.EVENT : KIND_LABELS[record.kind] || record.kind}</strong><span>{formatDate(record.performedAt)} · {record.performedBy?.name || record.performedBy?.email || 'Administrador'}</span>
           {record.kind === 'LAB' && <span>Resultado: {record.labResult === 'APTO' ? 'Apto' : 'No apto'}{record.data?.actionTaken ? ` · Acción: ${record.data.actionTaken}` : ''}</span>}
-          {record.kind === 'TECHNICAL' && record.data?.rejectionPercent != null && <span>TDS {record.data.tdsIn} → {record.data.tdsOut} ppm · rechazo {record.data.rejectionPercent}%</span>}
+          {record.kind === 'TECHNICAL' && record.data?.tdsOut != null && <span>TDS {record.data.tdsIn} → {record.data.tdsOut} ppm</span>}
           {record.kind === 'TECHNICAL' && record.data?.ph != null && <span>pH {record.data.ph} · cloro libre {record.data.freeChlorine ?? '—'} mg/L</span>}
           {record.kind === 'TECHNICAL' && record.data?.outOfRange?.length > 0 && <span className="mt-out">Fuera de rango: {record.data.outOfRange.map((key) => FIELD_LABELS[key] || key).join(', ')}</span>}
           {record.notes && <span>{record.notes}</span>}</div>
