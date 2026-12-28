@@ -4,7 +4,7 @@ import SanitizationForm from '../../components/maintenance/SanitizationForm';
 import LogbookDownload from '../../components/maintenance/LogbookDownload';
 import { useAuth } from '@clerk/react';
 import { managementBlob } from '../../lib/management';
-import { fileToDataUrl, formatDate, imageFileToDataUrl, lateText, LEVEL_LABELS, openDataUrl } from '../../lib/maintenanceMedia';
+import { fileToDataUrl, formatDate, imageFileToDataUrl, lateText, LEVEL_LABELS, nextSanitizationText, openDataUrl, weekdaysText } from '../../lib/maintenanceMedia';
 import '../../components/maintenance/maintenance.css';
 
 const KIND_LABELS = { SANITIZATION: 'Sanitización', TECHNICAL: 'Revisión técnica', LAB: 'Laboratorio', EVENT: 'Mantenimiento' };
@@ -254,10 +254,11 @@ export default function MachineMaintenance({ machine, isAdmin, request }) {
   const [tab, setTab] = useState('sanitization');
   const [email, setEmail] = useState(''), [assigning, setAssigning] = useState(false), [assignMsg, setAssignMsg] = useState(null);
   const [media, setMedia] = useState({});
+  const [days, setDays] = useState([]), [savingDays, setSavingDays] = useState(false), [daysMsg, setDaysMsg] = useState(null);
   const base = `/api/maintenance/machines/${encodeURIComponent(machine.id)}`;
 
   const load = useCallback(async () => {
-    try { const result = await request(base); setData(result); setEmail(result.sanitizer?.email || ''); setError(''); }
+    try { const result = await request(base); setData(result); setEmail(result.sanitizer?.email || ''); setDays(result.status?.sanitization?.weekdays || []); setError(''); }
     catch (failure) { setError(failure.message); }
   }, [base, request]);
   useEffect(() => { load(); }, [load]);
@@ -268,6 +269,12 @@ export default function MachineMaintenance({ machine, isAdmin, request }) {
     setAssigning(true); setAssignMsg(null);
     try { await request(`${base}/sanitizer`, { method: 'PUT', body: JSON.stringify({ email: email.trim() }) }); setAssignMsg({ ok: true, text: email.trim() ? 'Encargado asignado.' : 'Ahora la sanitización la hace el socio.' }); load(); }
     catch (failure) { setAssignMsg({ ok: false, text: failure.message }); } finally { setAssigning(false); }
+  };
+  const saveDays = async () => {
+    if (savingDays) return;
+    setSavingDays(true); setDaysMsg(null);
+    try { await request(`${base}/schedule`, { method: 'PUT', body: JSON.stringify({ weekdays: days }) }); setDaysMsg({ ok: true, text: days.length ? `Listo: la limpieza toca cada semana el ${weekdaysText(days)}.` : 'Listo: la limpieza toca cada 7 días desde la última.' }); load(); }
+    catch (failure) { setDaysMsg({ ok: false, text: failure.message }); } finally { setSavingDays(false); }
   };
   const showMedia = async (record) => {
     if (media[record.id]) { setMedia((current) => ({ ...current, [record.id]: null })); return; }
@@ -289,7 +296,7 @@ export default function MachineMaintenance({ machine, isAdmin, request }) {
   return <div className="mt-panel">
     {error && <p className="m-notice m-error" role="alert">{error}</p>}
     <div className="mt-status-grid">
-      <StatusCard icon="SprayCan" title="Sanitización semanal" value={status.sanitization.lastAt ? level.label : 'Sin registros'} detail={status.sanitization.lastAt ? `${lateText(status.sanitization.daysLate)} · última ${formatDate(status.sanitization.lastAt)}` : 'Registra la primera'} tone={status.sanitization.lastAt ? level.tone : 'neutral'} />
+      <StatusCard icon="SprayCan" title="Sanitización semanal" value={status.sanitization.lastAt ? level.label : 'Sin registros'} detail={status.sanitization.lastAt ? `${lateText(status.sanitization.daysLate)} · última ${formatDate(status.sanitization.lastAt)}${status.sanitization.dueAt ? ` · próxima ${nextSanitizationText(status.sanitization)}` : ''}` : 'Registra la primera'} tone={status.sanitization.lastAt ? level.tone : 'neutral'} />
       <StatusCard icon="Wrench" title="Revisión técnica" value={status.technical.lastAt ? formatDate(status.technical.lastAt) : 'Sin registros'} detail={status.technical.dueAt ? `Próxima: ${formatDate(status.technical.dueAt)}` : null} tone={status.technical.daysLate > 0 ? 'late' : 'neutral'} />
       <StatusCard icon="FlaskConical" title="Laboratorio" value={status.lab.result ? (status.lab.result === 'APTO' ? 'Apto' : 'No apto') : 'Sin registros'} detail={status.lab.lastAt ? `${formatDate(status.lab.lastAt)} · próximo ${formatDate(status.lab.dueAt)}` : null} tone={status.lab.result === 'NO_APTO' || status.lab.daysLate > 0 ? 'late' : status.lab.result ? 'ok' : 'neutral'} />
       <StatusCard icon="ShieldCheck" title="Sello para clientes" value={status.verified ? 'Agua verificada' : 'Oculto'} detail={status.verified ? 'Visible al escanear' : 'Requiere análisis apto vigente y sanitización al día'} tone={status.verified ? 'ok' : 'neutral'} />
@@ -304,6 +311,11 @@ export default function MachineMaintenance({ machine, isAdmin, request }) {
         <button className="m-button m-primary" type="submit" disabled={assigning}>{assigning ? 'Guardando…' : email.trim() ? 'Asignar' : 'Que lo haga el socio'}</button></form>
       <p className="mt-hint">Actual: {data.sanitizer ? `${data.sanitizer.name || ''} ${data.sanitizer.email}`.trim() : 'el socio'}</p>
       {assignMsg && <p className={assignMsg.ok ? 'mt-ok' : 'mt-error'} role="status">{assignMsg.text}</p>}
+      <h3 className="mt-subtitle">Días de limpieza</h3>
+      <p className="mt-hint">Elige los días de la semana en que puede hacerla. Toca el primero de esos días y no se marca atrasada hasta que pasen todos. Sin días marcados, toca cada 7 días desde la última.</p>
+      <div className="st-meter-toggle mt-weekdays" role="group" aria-label="Días de limpieza">{[[1, 'Lun'], [2, 'Mar'], [3, 'Mié'], [4, 'Jue'], [5, 'Vie'], [6, 'Sáb'], [0, 'Dom']].map(([value, label]) => <button key={value} type="button" aria-pressed={days.includes(value)} className={days.includes(value) ? 'is-current' : ''} onClick={() => { setDays((current) => current.includes(value) ? current.filter((day) => day !== value) : [...current, value].sort()); setDaysMsg(null); }}>{label}</button>)}</div>
+      <div className="qj-actions"><button type="button" className="m-button m-primary" onClick={saveDays} disabled={savingDays}>{savingDays ? 'Guardando…' : 'Guardar días'}</button></div>
+      {daysMsg && <p className={daysMsg.ok ? 'mt-ok' : 'mt-error'} role="status">{daysMsg.text}</p>}
     </section>
 
     <section className="m-surface mt-section">

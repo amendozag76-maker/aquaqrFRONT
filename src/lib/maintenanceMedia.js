@@ -60,6 +60,23 @@ export function formatDate(value) {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+const WEEKDAY_NAMES = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+// "miércoles 6 de enero" (o "miércoles 6 o jueves 7 de enero" si hay ventana de días).
+export function nextSanitizationText(sanitization) {
+  if (!sanitization?.dueAt) return '';
+  const fmt = (value) => new Intl.DateTimeFormat('es-MX', { timeZone: 'America/Mexico_City', weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(value));
+  const start = fmt(sanitization.dueAt);
+  if (sanitization.windowEndAt && sanitization.windowEndAt !== sanitization.dueAt) return `${start} o ${fmt(sanitization.windowEndAt)}`;
+  return start;
+}
+
+export function weekdaysText(weekdays = []) {
+  if (!weekdays.length) return '';
+  const names = weekdays.map((day) => WEEKDAY_NAMES[day]);
+  return names.length === 1 ? names[0] : `${names.slice(0, -1).join(', ')} o ${names[names.length - 1]}`;
+}
+
 export function lateText(daysLate) {
   if (daysLate === null || daysLate === undefined) return 'Sin registros';
   if (daysLate < 0) return `Faltan ${Math.abs(daysLate)} día(s)`;

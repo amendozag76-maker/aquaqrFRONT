@@ -4,7 +4,7 @@ import Icon from '../../components/AppIcon';
 import { apiBlob, apiFetch } from '../../lib/api';
 import SanitizationForm from '../../components/maintenance/SanitizationForm';
 import LogbookDownload from '../../components/maintenance/LogbookDownload';
-import { lateText } from '../../lib/maintenanceMedia';
+import { lateText, nextSanitizationText } from '../../lib/maintenanceMedia';
 import '../../components/maintenance/maintenance.css';
 
 // Pantalla del encargado: sus máquinas por sanitizar y el registro semanal.
@@ -29,7 +29,7 @@ export default function MaintenanceTask() {
     {tasks && !tasks.length && <p className="mt-hint">No tienes máquinas asignadas. <Link to="/home-dashboard" className="underline">Ir al inicio</Link></p>}
     {tasks && tasks.map((task) => <section key={task.machineId} className="mt-task-card">
       <button type="button" className="flex items-center justify-between text-left" onClick={() => setSelected(selected === task.machineId ? null : task.machineId)}>
-        <div><strong className="block text-lg">{task.name || task.machineId}</strong><span className="mt-hint">{task.location || ''}{task.location ? ' · ' : ''}{task.sanitization?.lastAt ? lateText(task.sanitization.daysLate) : 'Sin registros'}</span></div>
+        <div><strong className="block text-lg">{task.name || task.machineId}</strong><span className="mt-hint">{task.location || ''}{task.location ? ' · ' : ''}{task.sanitization?.lastAt ? `${lateText(task.sanitization.daysLate)}${task.sanitization.daysLate < 0 && task.sanitization.dueAt ? ` · toca el ${nextSanitizationText(task.sanitization)}` : ''}` : 'Sin registros'}</span></div>
         <Icon name="ChevronRight" size={20} />
       </button>
       {selected === task.machineId && <SanitizationForm compact onSubmit={async (payload) => { await submit(task.machineId)(payload); load(); }} />}
