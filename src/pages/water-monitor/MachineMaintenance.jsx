@@ -254,11 +254,12 @@ export default function MachineMaintenance({ machine, isAdmin, request }) {
   const [tab, setTab] = useState('sanitization');
   const [email, setEmail] = useState(''), [assigning, setAssigning] = useState(false), [assignMsg, setAssignMsg] = useState(null);
   const [media, setMedia] = useState({});
+  const [fixedTech, setFixedTech] = useState(false), [savingTech, setSavingTech] = useState(false), [techMsg, setTechMsg] = useState(null);
   const [days, setDays] = useState([]), [savingDays, setSavingDays] = useState(false), [daysMsg, setDaysMsg] = useState(null);
   const base = `/api/maintenance/machines/${encodeURIComponent(machine.id)}`;
 
   const load = useCallback(async () => {
-    try { const result = await request(base); setData(result); setEmail(result.sanitizer?.email || ''); setDays(result.status?.sanitization?.weekdays || []); setError(''); }
+    try { const result = await request(base); setData(result); setEmail(result.sanitizer?.email || ''); setDays(result.status?.sanitization?.weekdays || []); setFixedTech(Boolean(result.status?.technical?.monthDays?.length)); setError(''); }
     catch (failure) { setError(failure.message); }
   }, [base, request]);
   useEffect(() => { load(); }, [load]);
@@ -275,6 +276,12 @@ export default function MachineMaintenance({ machine, isAdmin, request }) {
     setSavingDays(true); setDaysMsg(null);
     try { await request(`${base}/schedule`, { method: 'PUT', body: JSON.stringify({ weekdays: days }) }); setDaysMsg({ ok: true, text: days.length ? `Listo: la limpieza toca cada semana el ${weekdaysText(days)}.` : 'Listo: la limpieza toca cada 7 días desde la última.' }); load(); }
     catch (failure) { setDaysMsg({ ok: false, text: failure.message }); } finally { setSavingDays(false); }
+  };
+  const saveTech = async (value) => {
+    if (savingTech) return;
+    setSavingTech(true); setTechMsg(null);
+    try { await request(`${base}/schedule`, { method: 'PUT', body: JSON.stringify({ technicalMonthDays: value ? ['15', 'L'] : [] }) }); setFixedTech(value); setTechMsg({ ok: true, text: value ? 'Listo: la revisión técnica toca el 15 y el último día de cada mes, con 2 días de margen antes y después.' : 'Listo: la revisión técnica toca cada 15 días desde la última.' }); load(); }
+    catch (failure) { setTechMsg({ ok: false, text: failure.message }); } finally { setSavingTech(false); }
   };
   const showMedia = async (record) => {
     if (media[record.id]) { setMedia((current) => ({ ...current, [record.id]: null })); return; }
@@ -297,7 +304,7 @@ export default function MachineMaintenance({ machine, isAdmin, request }) {
     {error && <p className="m-notice m-error" role="alert">{error}</p>}
     <div className="mt-status-grid">
       <StatusCard icon="SprayCan" title="Sanitización semanal" value={status.sanitization.lastAt ? level.label : 'Sin registros'} detail={status.sanitization.lastAt ? `${lateText(status.sanitization.daysLate)} · última ${formatDate(status.sanitization.lastAt)}${status.sanitization.dueAt ? ` · próxima ${nextSanitizationText(status.sanitization)}` : ''}` : 'Registra la primera'} tone={status.sanitization.lastAt ? level.tone : 'neutral'} />
-      <StatusCard icon="Wrench" title="Revisión técnica" value={status.technical.lastAt ? formatDate(status.technical.lastAt) : 'Sin registros'} detail={status.technical.dueAt ? `Próxima: ${formatDate(status.technical.dueAt)}` : null} tone={status.technical.daysLate > 0 ? 'late' : 'neutral'} />
+      <StatusCard icon="Wrench" title="Revisión técnica" value={status.technical.lastAt ? formatDate(status.technical.lastAt) : 'Sin registros'} detail={status.technical.dueAt ? `Próxima: ${formatDate(status.technical.dueAt)}${status.technical.windowStartAt ? ` (del ${formatDate(status.technical.windowStartAt)} al ${formatDate(status.technical.windowEndAt)})` : ''}` : null} tone={status.technical.daysLate > 0 ? 'late' : 'neutral'} />
       <StatusCard icon="FlaskConical" title="Laboratorio" value={status.lab.result ? (status.lab.result === 'APTO' ? 'Apto' : 'No apto') : 'Sin registros'} detail={status.lab.lastAt ? `${formatDate(status.lab.lastAt)} · próximo ${formatDate(status.lab.dueAt)}` : null} tone={status.lab.result === 'NO_APTO' || status.lab.daysLate > 0 ? 'late' : status.lab.result ? 'ok' : 'neutral'} />
       <StatusCard icon="ShieldCheck" title="Sello para clientes" value={status.verified ? 'Agua verificada' : 'Oculto'} detail={status.verified ? 'Visible al escanear' : 'Requiere análisis apto vigente y sanitización al día'} tone={status.verified ? 'ok' : 'neutral'} />
     </div>
@@ -316,6 +323,14 @@ export default function MachineMaintenance({ machine, isAdmin, request }) {
       <div className="st-meter-toggle mt-weekdays" role="group" aria-label="Días de limpieza">{[[1, 'Lun'], [2, 'Mar'], [3, 'Mié'], [4, 'Jue'], [5, 'Vie'], [6, 'Sáb'], [0, 'Dom']].map(([value, label]) => <button key={value} type="button" aria-pressed={days.includes(value)} className={days.includes(value) ? 'is-current' : ''} onClick={() => { setDays((current) => current.includes(value) ? current.filter((day) => day !== value) : [...current, value].sort()); setDaysMsg(null); }}>{label}</button>)}</div>
       <div className="qj-actions"><button type="button" className="m-button m-primary" onClick={saveDays} disabled={savingDays}>{savingDays ? 'Guardando…' : 'Guardar días'}</button></div>
       {daysMsg && <p className={daysMsg.ok ? 'mt-ok' : 'mt-error'} role="status">{daysMsg.text}</p>}
+      {canRecordFull && <>
+        <h3 className="mt-subtitle">Fechas de la revisión técnica</h3>
+        <div className="st-meter-toggle mt-weekdays" role="radiogroup" aria-label="Fechas de la revisión técnica">
+          <button type="button" role="radio" aria-checked={fixedTech} className={fixedTech ? 'is-current' : ''} onClick={() => saveTech(true)} disabled={savingTech}>El 15 y fin de mes (±2 días)</button>
+          <button type="button" role="radio" aria-checked={!fixedTech} className={!fixedTech ? 'is-current' : ''} onClick={() => saveTech(false)} disabled={savingTech}>Cada 15 días</button>
+        </div>
+        {techMsg && <p className={techMsg.ok ? 'mt-ok' : 'mt-error'} role="status">{techMsg.text}</p>}
+      </>}
     </section>
 
     <section className="m-surface mt-section">
