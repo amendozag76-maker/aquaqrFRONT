@@ -174,6 +174,33 @@ function FillingProgressView({ tx }) {
     };
   }, []);
 
+  // Si la máquina no arrancó, el servidor la reinicia sola a los ~5 s y cancela sin cobro: avisamos y regresamos.
+  useEffect(() => {
+    if (!isLoaded || !isSignedIn || !tx?.txId) return undefined;
+    let stopped = false;
+    const startedAt = Date.now();
+    const check = async () => {
+      if (stopped || completionScheduledRef.current) return;
+      try {
+        const token = await getToken({ template: CLERK_JWT_TEMPLATE });
+        const res = await fetch(`${API}/api/dispense/active?txId=${encodeURIComponent(tx.txId)}`, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+        const data = await res.json().catch(() => null);
+        if (stopped || !data?.autoReset || data.txId !== tx.txId) return;
+        completionScheduledRef.current = true;
+        stopped = true;
+        showWarningToast(data.autoReset === "RESET"
+          ? "La máquina no arrancó. Se reinició sola y no se te cobró. Intenta de nuevo en unos segundos."
+          : "La máquina no arrancó y no se te cobró. Ya avisamos a Agua/24 para revisarla.");
+        navigate("/home-dashboard", { replace: true, state: { machineReleased: true, reason: "auto-reset" } });
+      } catch { /* se reintenta en la siguiente vuelta */ }
+    };
+    const timer = window.setInterval(() => {
+      if (Date.now() - startedAt > 30000) { window.clearInterval(timer); return; }
+      check();
+    }, 2000);
+    return () => { stopped = true; window.clearInterval(timer); };
+  }, [getToken, isLoaded, isSignedIn, navigate, tx?.txId]);
+
   useEffect(() => {
     setTelemetryEnabled?.(true);
     return () => setTelemetryEnabled?.(false);
