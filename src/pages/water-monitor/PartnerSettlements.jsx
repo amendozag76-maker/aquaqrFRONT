@@ -41,6 +41,11 @@ function lastMonths(count = 12) {
 function PayDialog({ item, request, onClose, onPaid }) {
   const [receipt, setReceipt] = useState(null), [reference, setReference] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
+  // Pagar sin IVA: el socio aún no puede facturar; el IVA queda pendiente y se paga cuando facture.
+  const payingIva = item.status === 'PAID_NO_IVA';
+  const canSkipIva = item.status === 'PENDING' && (item.ivaCents || 0) > 0;
+  const [withoutIva, setWithoutIva] = useState(false);
+  const amount = payingIva ? item.ivaCents : withoutIva ? item.payableCents - item.ivaCents : item.payableCents;
   const pick = async (event) => {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
@@ -55,13 +60,16 @@ function PayDialog({ item, request, onClose, onPaid }) {
     if (!receipt) { setError('Sube el comprobante de la transferencia'); return; }
     setBusy(true); setError('');
     try {
-      const result = await request(`/api/settlements/${encodeURIComponent(item.id)}/pay`, { method: 'POST', body: JSON.stringify({ receipt, reference: reference.trim() || undefined }) });
+      const result = await request(`/api/settlements/${encodeURIComponent(item.id)}/pay`, { method: 'POST', body: JSON.stringify({ receipt, reference: reference.trim() || undefined, withoutIva: canSkipIva && withoutIva }) });
       onPaid(result.item);
     } catch (failure) { setError(failure.message); setBusy(false); }
   };
-  return <ManagementDialog title="Registrar transferencia" description={`${item.partner?.name || item.partner?.email || 'Socio'} · ${settlementTitle(item)}`} busy={busy} onClose={onClose}>
+  return <ManagementDialog title={payingIva ? 'Pagar IVA pendiente' : 'Registrar transferencia'} description={`${item.partner?.name || item.partner?.email || 'Socio'} · ${settlementTitle(item)}`} busy={busy} onClose={onClose}>
     <form className="st-pay" onSubmit={submit}>
-      <div className="st-pay-amount"><span>Monto a transferir</span><strong>{money(item.payableCents)}</strong><small>{item.kind === 'REIMBURSEMENT' ? 'Reembolso de agua y luz' : `${money(item.shareCents)} + IVA ${money(item.ivaCents)}`}</small></div>
+      <div className="st-pay-amount"><span>Monto a transferir</span><strong>{money(amount)}</strong><small>{item.kind === 'REIMBURSEMENT' ? 'Reembolso de agua y luz'
+        : payingIva ? 'Solo el IVA, ahora que el socio ya facturó' : withoutIva ? `${money(item.shareCents)} sin IVA · quedan ${money(item.ivaCents)} de IVA pendientes` : `${money(item.shareCents)} + IVA ${money(item.ivaCents)}`}</small></div>
+      {canSkipIva && <label className="st-noiva"><input type="checkbox" checked={withoutIva} onChange={(event) => setWithoutIva(event.target.checked)} />
+        <span><b>Pagar sin IVA</b> — el socio todavía no puede facturar; el IVA ({money(item.ivaCents)}) queda pendiente y se paga cuando facture.</span></label>}
       <label className="st-upload">
         <input type="file" accept="image/*,application/pdf" onChange={pick} />
         <Icon name={receipt ? 'FileCheck2' : 'Upload'} size={22} />
@@ -71,7 +79,7 @@ function PayDialog({ item, request, onClose, onPaid }) {
       <label className="m-field"><span>Referencia o folio (opcional)</span><input className="m-input" value={reference} maxLength={80} onChange={(event) => setReference(event.target.value)} placeholder="Ej. 1234567" /></label>
       {error && <p role="alert" className="m-notice m-error">{error}</p>}
       <div className="m-dialog-actions"><button type="button" className="m-button" onClick={onClose} disabled={busy}>Cancelar</button>
-        <button type="submit" className="m-button m-primary" disabled={busy}><Icon name="CheckCircle2" size={16} />{busy ? 'Guardando…' : 'Marcar como pagado'}</button></div>
+        <button type="submit" className="m-button m-primary" disabled={busy}><Icon name="CheckCircle2" size={16} />{busy ? 'Guardando…' : payingIva ? 'Marcar IVA pagado' : withoutIva ? 'Marcar pagado sin IVA' : 'Marcar como pagado'}</button></div>
     </form>
   </ManagementDialog>;
 }
@@ -213,6 +221,7 @@ function MonthlySummary({ isAdmin, request, partners, onClose, initialMonth }) {
           {(data.courtesies?.partner?.dispenses > 0 || data.courtesies?.partner?.credits > 0) && <div><span>Cortesías del socio{data.courtesies.partner.pendingRate ? ' (costo por litro pendiente)' : ''}</span><strong>-{money(totals.courtesyCents)}</strong></div>}
           <div><span>Transferido</span><strong>{money(totals.paidCents)}</strong></div>
           <div className={totals.pendingCents ? 'st-diff' : ''}><span>Pendiente por transferir</span><strong>{money(totals.pendingCents)}</strong></div>
+          {totals.ivaPendingCents > 0 && <div className="st-diff"><span>De eso, IVA pendiente de factura</span><strong>{money(totals.ivaPendingCents)}</strong></div>}
         </div>
         {data.meterReadings?.some((item) => !item.isInitial) ? <><h2>Reembolso de agua y luz</h2><table className="st-sheet-table st-meter-table"><thead><tr><th>Medidor</th><th>Anterior</th><th>Nueva</th><th>Consumo</th><th>Tarifa</th><th>Monto</th><th className="st-no-print">Foto</th></tr></thead>
           <tbody>{data.meterReadings.filter((item) => !item.isInitial).map((item) => <tr key={item.id}><td>{METER_LABELS[item.meter]?.concept || item.meter}<small>{new Date(item.readAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric' })}</small></td><td>{num(item.previousReading)}</td><td>{num(item.reading)}</td><td>{num(item.consumption)} {item.unit}</td><td>{money(item.rateCents)}/{item.unit}</td><td>{money(item.amountCents)}</td>
@@ -235,7 +244,7 @@ function MonthlySummary({ isAdmin, request, partners, onClose, initialMonth }) {
           <p className="st-sheet-note">Las cortesías no cuentan como venta. Las que da el socio se descuentan a su costo (litros × costo por litro + abonos de saldo); las del administrador las absorbe Agua/24.</p></>}
         <h2>Detalle de cortes</h2>
         <table className="st-sheet-table st-sheet-days"><thead><tr><th>Corte</th><th>Garrafones</th><th>Venta</th><th>A pagar</th><th>Estado</th></tr></thead>
-          <tbody>{data.settlements.map((row) => <tr key={row.id}><td>{settlementTitle(row)}{data.machines.length > 1 ? <small>{row.machineId}</small> : null}</td><td>{row.kind === 'DAILY' ? garrafones(row.countedLiters ?? row.liters) : row.detail?.garrafones ?? '—'}</td><td>{row.kind === 'DAILY' ? money(row.salesCents) : '—'}</td><td>{money(row.payableCents)}</td><td>{row.status === 'PAID' ? `Pagado${row.reference ? ` · ${row.reference}` : ''}` : `Pendiente · límite ${dayLabel(row.dueDay)}`}</td></tr>)}</tbody></table>
+          <tbody>{data.settlements.map((row) => <tr key={row.id}><td>{settlementTitle(row)}{data.machines.length > 1 ? <small>{row.machineId}</small> : null}</td><td>{row.kind === 'DAILY' ? garrafones(row.countedLiters ?? row.liters) : row.detail?.garrafones ?? '—'}</td><td>{row.kind === 'DAILY' ? money(row.salesCents) : '—'}</td><td>{money(row.payableCents)}</td><td>{row.status === 'PAID' ? `Pagado${row.reference ? ` · ${row.reference}` : ''}` : row.status === 'PAID_NO_IVA' ? `Pagado sin IVA · IVA pendiente ${money(row.ivaCents)}` : `Pendiente · límite ${dayLabel(row.dueDay)}`}</td></tr>)}</tbody></table>
         <p className="st-sheet-foot">Para facturar la participación: subtotal {money(totals.shareCents)}, IVA {money(totals.ivaCents)}, total {money(totals.payableCents)}. Generado por la app de Agua/24.</p>
       </>}
     </article>
@@ -308,8 +317,8 @@ export default function PartnerSettlements({ isAdmin, request, partners = [], in
     try { setData(await request('/api/settlements')); setError(''); } catch (failure) { setError(failure.message); }
   }, [request]);
   useEffect(() => { load(); }, [load]);
-  const items = useMemo(() => (data?.items || []).filter((item) => filter === 'ALL' || item.status === filter), [data, filter]);
-  const paidThisMonth = useMemo(() => (data?.items || []).filter((item) => item.status === 'PAID' && item.paidAt && new Date(item.paidAt).toISOString().slice(0, 7) === currentMonth()).reduce((sum, item) => sum + item.payableCents, 0), [data]);
+  const items = useMemo(() => (data?.items || []).filter((item) => filter === 'ALL' || item.status === filter || (filter === 'PAID' && item.status === 'PAID_NO_IVA')), [data, filter]);
+  const paidThisMonth = useMemo(() => (data?.items || []).filter((item) => (item.status === 'PAID' || item.status === 'PAID_NO_IVA') && item.paidAt && new Date(item.paidAt).toISOString().slice(0, 7) === currentMonth()).reduce((sum, item) => sum + item.payableCents - (item.status === 'PAID_NO_IVA' ? item.ivaCents || 0 : 0), 0), [data]);
   const partnerOptions = useMemo(() => {
     const map = new Map(partners.map((partner) => [partner.id, partner]));
     (data?.items || []).forEach((item) => item.partner && map.set(item.partner.id, item.partner));
@@ -334,6 +343,7 @@ export default function PartnerSettlements({ isAdmin, request, partners = [], in
     <div className="st-counters">
       <div className={data?.overdueCount ? 'st-alert' : ''}><span>{isAdmin ? 'Por pagar' : 'Por recibir'}</span><strong>{money(data?.pendingCents)}</strong><small>{data?.pendingCount || 0} corte(s){data?.overdueCount ? ` · ${data.overdueCount} vencido(s)` : ''}</small></div>
       <div><span>{isAdmin ? 'Pagado este mes' : 'Recibido este mes'}</span><strong>{money(paidThisMonth)}</strong><small>{monthLabel(currentMonth())}</small></div>
+      {data?.ivaPendingCents > 0 && <div className="st-iva"><span>IVA pendiente de factura</span><strong>{money(data.ivaPendingCents)}</strong><small>{data.ivaPendingCount} corte(s) · se paga cuando {isAdmin ? 'el socio facture' : 'facturas'}</small></div>}
     </div>
     {error && <p role="alert" className="m-notice m-error">{error} <button onClick={load}>Reintentar</button></p>}
     <div className="st-filter" role="tablist" aria-label="Filtrar cortes">{[['PENDING', 'Pendientes'], ['PAID', 'Pagados'], ['ALL', 'Todos']].map(([key, label]) => <button key={key} role="tab" aria-selected={filter === key} className={filter === key ? 'is-current' : ''} onClick={() => setFilter(key)}>{label}</button>)}</div>
@@ -352,13 +362,16 @@ export default function PartnerSettlements({ isAdmin, request, partners = [], in
           <div className="st-pay-col"><span>A pagar</span><b>{money(item.payableCents)}</b></div>
         </div>}
       <div className="st-row-status">
-        {item.status === 'PAID'
+        {item.status === 'PAID_NO_IVA'
+          ? <span className="m-badge m-amber"><Icon name="CheckCircle2" size={13} />Pagado sin IVA · IVA pendiente {money(item.ivaCents)}</span>
+          : item.status === 'PAID'
           ? <span className="m-badge m-green"><Icon name="CheckCircle2" size={13} />Pagado {item.paidAt ? new Date(item.paidAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : ''}</span>
           : <span className={`m-badge ${item.overdue ? 'm-danger-badge' : 'm-amber'}`}><Icon name="Clock3" size={13} />{item.overdue ? 'Vencido' : 'Límite'} {dayLabel(item.dueDay)}</span>}
         <div className="st-row-actions">
-          {item.status === 'PAID' && <button type="button" className="m-button" disabled={busyId === item.id} onClick={() => openReceipt(item)}><Icon name="Paperclip" size={15} />Comprobante</button>}
+          {(item.status === 'PAID' || item.status === 'PAID_NO_IVA') && <button type="button" className="m-button" disabled={busyId === item.id} onClick={() => openReceipt(item)}><Icon name="Paperclip" size={15} />Comprobante</button>}
           {isAdmin && item.status === 'PENDING' && <button type="button" className="m-button m-primary" onClick={() => setPaying(item)}><Icon name="Upload" size={15} />Marcar pagado</button>}
-          {isAdmin && item.status === 'PAID' && <button type="button" className="m-button st-link" disabled={busyId === item.id} onClick={() => unpay(item)}>Deshacer</button>}
+          {isAdmin && item.status === 'PAID_NO_IVA' && <button type="button" className="m-button m-primary" onClick={() => setPaying(item)}><Icon name="Upload" size={15} />Pagar IVA</button>}
+          {isAdmin && (item.status === 'PAID' || item.status === 'PAID_NO_IVA') && <button type="button" className="m-button st-link" disabled={busyId === item.id} onClick={() => unpay(item)}>Deshacer</button>}
         </div>
       </div>
     </article>)}</div>
