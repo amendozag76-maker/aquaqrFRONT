@@ -161,3 +161,9 @@
 .ur-who span, .ur-who small { opacity: .75; }
 .ur-change { display: flex; gap: 8px; align-items: center; }
 @media (max-width: 640px) { .ur-row { grid-template-columns: 1fr auto; } .ur-change { grid-column: 1 / -1; } .ur-change select { flex: 1; } }
+
+/* Pago sin IVA (el socio aún no puede facturar) */
+.st-noiva { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid #f0d27a; background: #fff8e1; border-radius: 12px; font-size: 13px; line-height: 1.35; cursor: pointer; }
+.st-noiva input { margin-top: 2px; width: 18px; height: 18px; flex-shrink: 0; }
+.st-counters .st-iva { border-color: #f0d27a; background: #fff8e1; }
+.m-dark .st-noiva, .m-dark .st-counters .st-iva { background: #3a2f0f; border-color: #6b5517; }
