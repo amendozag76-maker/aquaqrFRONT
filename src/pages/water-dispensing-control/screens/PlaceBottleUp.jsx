@@ -28,6 +28,10 @@ export default function PlaceBottleUp() {
   } = useDispenseFlow();
   const [loading, setLoading] = useState(false);
   const [machineBusyError, setMachineBusyError] = useState(null);
+  // Evita iniciar el llenado por un toque de más al salir del enjuague: espera unos segundos y pide confirmar el garrafón.
+  const [armed, setArmed] = useState(false);
+  const [bottleUp, setBottleUp] = useState(false);
+  React.useEffect(() => { const t = window.setTimeout(() => setArmed(true), 3000); return () => window.clearTimeout(t); }, []);
 
   React.useEffect(() => {
     setTelemetryEnabled(true);
@@ -74,6 +78,10 @@ export default function PlaceBottleUp() {
       setMachineBusyError(null);
       if (!telemetryFresh) {
         showErrorToast('Maquina sin conexion.');
+        return;
+      }
+      if (!armed || !bottleUp) {
+        showErrorToast('Confirma que el garrafón está boca arriba.');
         return;
       }
       if (!canStartFilling) {
@@ -148,6 +156,12 @@ export default function PlaceBottleUp() {
 
       <PricingCalculator />
 
+      <label className="flex items-start gap-3 rounded-xl border-2 border-primary/40 bg-primary/5 px-4 py-3 text-base font-semibold text-text-primary">
+        <input type="checkbox" className="mt-1 h-6 w-6 shrink-0" checked={bottleUp} disabled={!armed}
+          onChange={(event) => setBottleUp(event.target.checked)} />
+        <span>El garrafón ya está boca arriba y centrado{!armed ? ' (espera un momento…)' : ''}</span>
+      </label>
+
       <div className="flex gap-3">
         <Button
           variant={hasStartedFlow ? 'destructive' : 'secondary'}
@@ -161,7 +175,7 @@ export default function PlaceBottleUp() {
           className="flex-1"
           onClick={handleStart}
           loading={loading}
-          disabled={!canStartFilling || loading}
+          disabled={!canStartFilling || loading || !armed || !bottleUp}
         >
           <Icon name="Play" size={18} /> Iniciar dispensado
         </Button>
