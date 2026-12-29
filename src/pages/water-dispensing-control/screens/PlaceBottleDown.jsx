@@ -6,6 +6,7 @@ import Button from '../../../components/ui/Button';
 import { showErrorToast, showInfoToast } from '../../../components/ui/NotificationToast';
 import { useDispenseFlow } from '../FlowProvider';
 import { useWaterFlowNavigation } from '../WaterFlowLayout';
+import useInactivityExit from '../useInactivityExit';
 import TelemetryStatusCard from '../components/TelemetryStatusCard';
 import MachineBusyAlert from '../components/MachineBusyAlert';
 
@@ -52,6 +53,15 @@ export default function PlaceBottleDown() {
   const canUseNext = telemetryFresh && (canTriggerRinse || canAdvanceToFill);
   const nextButtonLabel = canAdvanceToFill ? 'Ir a llenado' : 'Enjuagar';
   const hasStartedFlow = Boolean(shouldGuardExit);
+  // La máquina se cancela sola a los ~90 s sin actividad: regresamos al inicio antes de que alguien toque un botón viejo.
+  useInactivityExit({
+    stageCode: telemetry.currentStageCode || '00',
+    enabled: !hasStartedFlow,
+    onExpire: () => {
+      showInfoToast('Pasó mucho tiempo sin continuar y la máquina regresó al inicio. Vuelve a empezar.');
+      nav('/home-dashboard', { replace: true, state: { machineReleased: true, reason: 'idle' } });
+    },
+  });
   const nextRouteState = {
     machineId: machine.id,
     machineLocation: machine.location,
