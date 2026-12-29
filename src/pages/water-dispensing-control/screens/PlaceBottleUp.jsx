@@ -28,6 +28,9 @@ export default function PlaceBottleUp() {
   } = useDispenseFlow();
   const [loading, setLoading] = useState(false);
   const [machineBusyError, setMachineBusyError] = useState(null);
+  // Evita iniciar el llenado por un toque de más al salir del enjuague: el botón no responde los primeros 3 s.
+  const [armed, setArmed] = useState(false);
+  React.useEffect(() => { const t = window.setTimeout(() => setArmed(true), 3000); return () => window.clearTimeout(t); }, []);
 
   React.useEffect(() => {
     setTelemetryEnabled(true);
@@ -76,6 +79,7 @@ export default function PlaceBottleUp() {
         showErrorToast('Maquina sin conexion.');
         return;
       }
+      if (!armed) return;
       if (!canStartFilling) {
         showErrorToast('Preparando la máquina, espera un momento.');
         return;
@@ -161,7 +165,7 @@ export default function PlaceBottleUp() {
           className="flex-1"
           onClick={handleStart}
           loading={loading}
-          disabled={!canStartFilling || loading}
+          disabled={!canStartFilling || loading || !armed}
         >
           <Icon name="Play" size={18} /> Iniciar dispensado
         </Button>
