@@ -257,6 +257,12 @@ export default function PartnerDashboard({ machineId, machineName, request, path
       </div>
       <div className="pd-thumbs">{VIEWS.map((item) => <button key={item.key} type="button" className={`pd-thumb ${view === item.key ? 'is-current' : ''}`} aria-pressed={view === item.key} onClick={() => setView(item.key)}>
         <span>{item.title}</span><div className="pd-thumb-chart">{chartFor(item.key, data, true)}</div></button>)}</div>
+      {(data.excluded?.tests?.purchases > 0 || data.excluded?.courtesies?.purchases > 0) && <div className="pd-excluded">
+        <p className="m-kicker">NO CUENTAN COMO VENTA</p>
+        {data.excluded.tests.purchases > 0 && <span><Icon name="FlaskConical" size={14} />Pruebas del equipo Agua/24: {data.excluded.tests.purchases} despachos · {num(data.excluded.tests.garrafones)} garrafones</span>}
+        {data.excluded.courtesies.purchases > 0 && <span><Icon name="Gift" size={14} />Cortesías: {data.excluded.courtesies.purchases} despachos · {num(data.excluded.courtesies.garrafones)} garrafones</span>}
+        <small>Estos despachos no aparecen en las ventas, la gráfica ni la ganancia.</small>
+      </div>}
       <p className="pd-foot">Ventas registradas en la app EVA para {machineName || machineId}. {data.rule?.excludePromotionFunded ? 'Tu ganancia no cuenta los garrafones regalados ni lo pagado con saldo de promoción, como dice tu contrato.' : ''}</p>
     </>}
   </section>;
