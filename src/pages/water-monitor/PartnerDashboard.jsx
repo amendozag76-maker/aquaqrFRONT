@@ -53,16 +53,72 @@ function ProgressChart({ data, mini }) {
   </svg>;
 }
 
+const g1 = (n) => (Math.round((n || 0) * 10) / 10).toLocaleString('es-MX');
+
+// Barra con una línea blanca por cada garrafón, para contarlos a simple vista.
+function garrafonShape(baseKey, radius) {
+  return function GarrafonBar(props) {
+    const { x, y, width, height, fill, payload, value } = props;
+    if (!height || height <= 0 || !width) return null;
+    const base = baseKey ? Number(payload?.[baseKey]) || 0 : 0;
+    const amount = Array.isArray(value) ? value[1] - value[0] : Number(value) || 0;
+    if (!amount) return null;
+    const perUnit = height / amount;
+    const lines = [];
+    for (let k = Math.floor(base) + 1; k < base + amount - 0.05; k += 1) lines.push(y + height - (k - base) * perUnit);
+    const r = radius && height > 4 ? Math.min(4, width / 2) : 0;
+    const path = r ? `M${x},${y + height}V${y + r}Q${x},${y} ${x + r},${y}H${x + width - r}Q${x + width},${y} ${x + width},${y + r}V${y + height}Z` : null;
+    return <g>{path ? <path d={path} fill={fill} /> : <rect x={x} y={y} width={width} height={height} fill={fill} />}
+      {perUnit >= 3 && lines.map((ly) => <line key={ly} x1={x} x2={x + width} y1={ly} y2={ly} stroke="#fff" strokeWidth={1.5} />)}</g>;
+  };
+}
+const PaidBar = garrafonShape(null, false);
+const FreeBar = garrafonShape('Con ganancia', true);
+
+function DailyTip({ active, payload }) {
+  const day = active && payload?.[0]?.payload?.raw;
+  if (!day || day.future) return null;
+  const paid = day.paidGarrafones ?? day.garrafones, free = day.freeGarrafones ?? 0;
+  return <div className="pd-tip"><strong>Día {Number(day.day.slice(8))}</strong>
+    <span><i style={{ background: COLORS.blue }} />Con ganancia: {g1(paid)} garrafones · {money(day.paidCents ?? day.salesCents)}</span>
+    <span><i style={{ background: COLORS.amber }} />Gratis (regalo o bono): {g1(free)} garrafones{day.freePurchases ? ` · ${day.freePurchases} cliente${day.freePurchases === 1 ? '' : 's'} nuevo${day.freePurchases === 1 ? '' : 's'}` : ''}</span>
+    <span>{day.purchases} despacho{day.purchases === 1 ? '' : 's'}</span></div>;
+}
+
+function DailySplit({ data }) {
+  const days = data.daily.filter((d) => !d.future);
+  const sum = (list, key, fallback) => list.reduce((acc, d) => acc + (d[key] ?? (fallback ? d[fallback] : 0) ?? 0), 0);
+  const today = data.inProgress ? days[days.length - 1] : null;
+  const pct = data.current?.earnings?.percent;
+  const excl = data.rule?.excludePromotionFunded !== false;
+  const gain = (list) => pct == null ? null : Math.round((excl ? sum(list, 'paidCents', 'salesCents') : sum(list, 'salesCents')) * pct / 100);
+  const row = (label, list) => <div className="pd-split-row"><span>{label}</span>
+    {gain(list) != null && <b className="pd-split-gain">Tu ganancia {money(gain(list))}</b>}
+    <b className="pd-split-paid">{g1(sum(list, 'paidGarrafones', 'garrafones'))} con ganancia · {money(sum(list, 'paidCents', 'salesCents'))}</b>
+    <b className="pd-split-free">{g1(sum(list, 'freeGarrafones'))} gratis{sum(list, 'freePurchases') ? ` · ${sum(list, 'freePurchases')} clientes nuevos` : ''}</b></div>;
+  return <div className="pd-split">
+    <div className="pd-split-legend"><span><i style={{ background: COLORS.blue }} />Con ganancia</span><span><i style={{ background: COLORS.amber }} />Gratis (primer garrafón o bono de regalo)</span></div>
+    {today && row('Hoy', [today])}
+    {row(data.inProgress ? 'En lo que va del mes' : 'Todo el mes', days)}
+  </div>;
+}
+
 const axis = { tick: { fontSize: 11, fill: COLORS.ink }, axisLine: false, tickLine: false };
 
 function chartFor(key, data, mini) {
   const tooltip = mini ? null : <Tooltip cursor={{ fill: '#00000008' }} contentStyle={{ borderRadius: 10, fontSize: 12 }} />;
   const height = '100%';
   if (key === 'daily') {
-    const rows = data.daily.map((day) => ({ dia: Number(day.day.slice(8)), Garrafones: day.future ? null : day.garrafones, Ventas: day.salesCents / 100 }));
+    const rows = data.daily.map((day) => {
+      const free = day.freeGarrafones ?? 0;
+      const paid = day.paidGarrafones ?? day.garrafones;
+      return { dia: Number(day.day.slice(8)), 'Con ganancia': day.future ? null : paid, Gratis: day.future ? null : free, Ventas: day.salesCents / 100, raw: day };
+    });
     return <ResponsiveContainer width="100%" height={height}><BarChart data={rows} margin={mini ? { top: 4, bottom: 0, left: 0, right: 0 } : { top: 8, right: 8, left: -18, bottom: 0 }}>
-      {!mini && <CartesianGrid vertical={false} stroke={COLORS.grid} />}{!mini && <XAxis dataKey="dia" {...axis} interval="preserveStartEnd" />}{!mini && <YAxis {...axis} allowDecimals={false} />}{tooltip}
-      <Bar dataKey="Garrafones" fill={COLORS.blue} radius={[4, 4, 0, 0]} maxBarSize={18} isAnimationActive={false} /></BarChart></ResponsiveContainer>;
+      {!mini && <CartesianGrid vertical={false} stroke={COLORS.grid} />}{!mini && <XAxis dataKey="dia" {...axis} interval="preserveStartEnd" />}{!mini && <YAxis {...axis} allowDecimals={false} />}
+      {!mini && <Tooltip cursor={{ fill: '#00000008' }} content={<DailyTip />} />}
+      <Bar dataKey="Con ganancia" stackId="g" fill={COLORS.blue} maxBarSize={18} isAnimationActive={false} shape={mini ? undefined : PaidBar} />
+      <Bar dataKey="Gratis" stackId="g" fill={COLORS.amber} radius={[4, 4, 0, 0]} maxBarSize={18} isAnimationActive={false} shape={mini ? undefined : FreeBar} /></BarChart></ResponsiveContainer>;
   }
   if (key === 'progress') return <ProgressChart data={data} mini={mini} />;
   if (key === 'hours') {
@@ -98,7 +154,7 @@ function chartFor(key, data, mini) {
 }
 
 const VIEWS = [
-  { key: 'daily', title: 'Ventas por día', sub: 'Garrafones vendidos cada día' },
+  { key: 'daily', title: 'Ventas por día', sub: 'Azul: con ganancia · Amarillo: gratis' },
   { key: 'progress', title: 'Avance al siguiente nivel', sub: 'Garrafones del mes contra tu escala' },
   { key: 'hours', title: 'Horas pico', sub: 'Garrafones por hora del día (naranja = más venta)' },
   { key: 'sizes', title: 'Tamaños vendidos', sub: 'Compras de 5, 10 y 20 L' },
@@ -150,8 +206,8 @@ export default function PartnerDashboard({ machineId, machineName, request, path
   const current = VIEWS.find((item) => item.key === view);
   const cur = data?.current;
   const kpis = useMemo(() => (!cur ? [] : [
-    { key: 'earn', icon: 'Wallet', color: 'teal', label: 'Tu ganancia', value: cur.earnings ? money(cur.earnings.shareCents) : '—',
-      sub: cur.earnings ? (cur.earnings.percent != null ? `Al ${cur.earnings.percent}% · más IVA ${money(cur.earnings.ivaCents)}` : 'Venta menos cuota por garrafón') : 'Falta la regla de reparto', change: data.changes.earnings },
+    { key: 'earn', icon: 'Wallet', color: 'teal', label: data.inProgress ? 'Tu ganancia del mes' : 'Tu ganancia', value: cur.earnings ? money(cur.earnings.shareCents) : '—',
+      sub: cur.earnings ? (cur.earnings.percent != null ? `${data.inProgress ? 'Acumulado, sin regalos · ' : 'Sin regalos · '}al ${cur.earnings.percent}% · más IVA ${money(cur.earnings.ivaCents)}` : 'Venta menos cuota por garrafón') : 'Falta la regla de reparto', change: data.changes.earnings },
     { key: 'garr', icon: 'Package', color: 'blue', label: 'Garrafones', value: num(cur.garrafones), sub: `${cur.purchases} compras`, change: data.changes.garrafones },
     { key: 'sales', icon: 'ShoppingBag', color: 'amber', label: 'Ventas', value: money(cur.salesCents), sub: `${num(cur.liters, 0)} litros`, change: data.changes.salesCents },
     { key: 'clients', icon: 'Users', color: 'violet', label: 'Clientes del mes', value: cur.customers, sub: `${cur.recurring} recurrentes · ${cur.newCustomers} nuevos`, change: data.changes.customers },
@@ -165,7 +221,7 @@ export default function PartnerDashboard({ machineId, machineName, request, path
     catch { setNote('No se pudo generar la imagen.'); }
   };
   const downloadCsv = () => {
-    const rows = [['Fecha', 'Garrafones', 'Compras', 'Ventas (MXN)'], ...data.daily.filter((d) => !d.future).map((d) => [d.day, d.garrafones, d.purchases, (d.salesCents / 100).toFixed(2)]),
+    const rows = [['Fecha', 'Garrafones', 'Con ganancia', 'Gratis', 'Compras', 'Ventas (MXN)', 'Pagado con regalo (MXN)'], ...data.daily.filter((d) => !d.future).map((d) => [d.day, d.garrafones, d.paidGarrafones ?? d.garrafones, d.freeGarrafones ?? 0, d.purchases, (d.salesCents / 100).toFixed(2), ((d.promoCents || 0) / 100).toFixed(2)]),
       [], ['Total', cur.garrafones, cur.purchases, (cur.salesCents / 100).toFixed(2)], ['Tu ganancia (sin IVA)', cur.earnings ? (cur.earnings.shareCents / 100).toFixed(2) : '']];
     const csv = '﻿' + rows.map((row) => row.map((cell) => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n');
     downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), `Agua24_ventas_${machineId}_${data.month}.csv`);
@@ -197,9 +253,16 @@ export default function PartnerDashboard({ machineId, machineName, request, path
       <div className="pd-big" ref={bigRef}>
         <div className="pd-big-head"><h3>{current.title}</h3><span>{current.sub}</span></div>
         <div className={`pd-big-chart pd-chart-${current.key}`}>{chartFor(current.key, data, false)}</div>
+        {current.key === 'daily' && <DailySplit data={data} />}
       </div>
       <div className="pd-thumbs">{VIEWS.map((item) => <button key={item.key} type="button" className={`pd-thumb ${view === item.key ? 'is-current' : ''}`} aria-pressed={view === item.key} onClick={() => setView(item.key)}>
         <span>{item.title}</span><div className="pd-thumb-chart">{chartFor(item.key, data, true)}</div></button>)}</div>
+      {(data.excluded?.tests?.purchases > 0 || data.excluded?.courtesies?.purchases > 0) && <div className="pd-excluded">
+        <p className="m-kicker">NO CUENTAN COMO VENTA</p>
+        {data.excluded.tests.purchases > 0 && <span><Icon name="FlaskConical" size={14} />Pruebas del equipo Agua/24: {data.excluded.tests.purchases} despachos · {num(data.excluded.tests.garrafones)} garrafones</span>}
+        {data.excluded.courtesies.purchases > 0 && <span><Icon name="Gift" size={14} />Cortesías: {data.excluded.courtesies.purchases} despachos · {num(data.excluded.courtesies.garrafones)} garrafones</span>}
+        <small>Estos despachos no aparecen en las ventas, la gráfica ni la ganancia.</small>
+      </div>}
       <p className="pd-foot">Ventas registradas en la app EVA para {machineName || machineId}. {data.rule?.excludePromotionFunded ? 'Tu ganancia no cuenta los garrafones regalados ni lo pagado con saldo de promoción, como dice tu contrato.' : ''}</p>
     </>}
   </section>;
