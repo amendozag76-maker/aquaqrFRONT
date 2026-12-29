@@ -4,8 +4,7 @@ import Icon from '../../components/AppIcon';
 import { getTelemetryStepInfo, pulsesToLiters } from '../water-dispensing-control/telemetry';
 
 const components = [
-  { title: 'Bomba de agua', description: 'Impulsa el agua de la máquina.', icon: 'Power', state: 'pumpOn',
-    on: 'bomba_on', off: 'bomba_off', onLabel: 'Encender', offLabel: 'Apagar', activeLabel: 'Encendida', inactiveLabel: 'Apagada' },
+  // La bomba no se controla desde aquí: la maneja la tarjeta (a petición de Germán, 28 dic 2026).
   { title: 'Válvula de llenado', description: 'Controla la salida de agua al garrafón.', icon: 'Droplets', state: 'fillValveOn',
     on: 'valvula_llenado_on', off: 'valvula_llenado_off', onLabel: 'Abrir', offLabel: 'Cerrar', activeLabel: 'Abierta', inactiveLabel: 'Cerrada' },
   { title: 'Válvula de enjuague', description: 'Controla el agua para enjuagar.', icon: 'Waves', state: 'rinseValveOn',
