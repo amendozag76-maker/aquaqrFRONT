@@ -69,7 +69,11 @@ function DailySplit({ data }) {
   const days = data.daily.filter((d) => !d.future);
   const sum = (list, key, fallback) => list.reduce((acc, d) => acc + (d[key] ?? (fallback ? d[fallback] : 0) ?? 0), 0);
   const today = data.inProgress ? days[days.length - 1] : null;
+  const pct = data.current?.earnings?.percent;
+  const excl = data.rule?.excludePromotionFunded !== false;
+  const gain = (list) => pct == null ? null : Math.round((excl ? sum(list, 'paidCents', 'salesCents') : sum(list, 'salesCents')) * pct / 100);
   const row = (label, list) => <div className="pd-split-row"><span>{label}</span>
+    {gain(list) != null && <b className="pd-split-gain">Tu ganancia {money(gain(list))}</b>}
     <b className="pd-split-paid">{g1(sum(list, 'paidGarrafones', 'garrafones'))} con ganancia · {money(sum(list, 'paidCents', 'salesCents'))}</b>
     <b className="pd-split-free">{g1(sum(list, 'freeGarrafones'))} gratis{sum(list, 'freePurchases') ? ` · ${sum(list, 'freePurchases')} clientes nuevos` : ''}</b></div>;
   return <div className="pd-split">
@@ -182,8 +186,8 @@ export default function PartnerDashboard({ machineId, machineName, request, path
   const current = VIEWS.find((item) => item.key === view);
   const cur = data?.current;
   const kpis = useMemo(() => (!cur ? [] : [
-    { key: 'earn', icon: 'Wallet', color: 'teal', label: 'Tu ganancia', value: cur.earnings ? money(cur.earnings.shareCents) : '—',
-      sub: cur.earnings ? (cur.earnings.percent != null ? `Al ${cur.earnings.percent}% · más IVA ${money(cur.earnings.ivaCents)}` : 'Venta menos cuota por garrafón') : 'Falta la regla de reparto', change: data.changes.earnings },
+    { key: 'earn', icon: 'Wallet', color: 'teal', label: data.inProgress ? 'Tu ganancia del mes' : 'Tu ganancia', value: cur.earnings ? money(cur.earnings.shareCents) : '—',
+      sub: cur.earnings ? (cur.earnings.percent != null ? `${data.inProgress ? 'Acumulado, sin regalos · ' : 'Sin regalos · '}al ${cur.earnings.percent}% · más IVA ${money(cur.earnings.ivaCents)}` : 'Venta menos cuota por garrafón') : 'Falta la regla de reparto', change: data.changes.earnings },
     { key: 'garr', icon: 'Package', color: 'blue', label: 'Garrafones', value: num(cur.garrafones), sub: `${cur.purchases} compras`, change: data.changes.garrafones },
     { key: 'sales', icon: 'ShoppingBag', color: 'amber', label: 'Ventas', value: money(cur.salesCents), sub: `${num(cur.liters, 0)} litros`, change: data.changes.salesCents },
     { key: 'clients', icon: 'Users', color: 'violet', label: 'Clientes del mes', value: cur.customers, sub: `${cur.recurring} recurrentes · ${cur.newCustomers} nuevos`, change: data.changes.customers },
