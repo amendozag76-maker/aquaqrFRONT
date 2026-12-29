@@ -840,6 +840,11 @@ export default function FlowProvider({ children }) {
       throw err;
     }
     if (courtesy && (res.status === 404 || res.status === 409)) clearActiveCourtesy();
+    if (res.status === 409 && data?.error === 'MACHINE_IDLE') {
+      const err = new Error(data?.message || 'La máquina regresó al inicio por inactividad. Vuelve a empezar.');
+      err.code = 'MACHINE_IDLE';
+      throw err;
+    }
     if (!res.ok) throw new Error(data?.error || 'No se pudo iniciar el dispensado');
     if (courtesy) clearActiveCourtesy();
 

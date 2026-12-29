@@ -7,6 +7,7 @@ import Button from '../../../components/ui/Button';
 import { showErrorToast, showInfoToast, showSuccessToast } from '../../../components/ui/NotificationToast';
 import { useDispenseFlow } from '../FlowProvider';
 import { useWaterFlowNavigation } from '../WaterFlowLayout';
+import useInactivityExit from '../useInactivityExit';
 import TelemetryStatusCard from '../components/TelemetryStatusCard';
 import MachineBusyAlert from '../components/MachineBusyAlert';
 import PricingCalculator from '../components/PricingCalculator';
@@ -49,6 +50,15 @@ export default function PlaceBottleUp() {
   );
   const canStartFilling = telemetryFresh && (currentStageCode === '05' || currentStageCode === '03' || currentStageCode === '04');
   const hasStartedFlow = Boolean(shouldGuardExit);
+  // La máquina se cancela sola a los ~90 s sin actividad: regresamos al inicio antes de que alguien toque un botón viejo.
+  useInactivityExit({
+    stageCode: telemetry.currentStageCode || '00',
+    enabled: !hasStartedFlow,
+    onExpire: () => {
+      showInfoToast('Pasó mucho tiempo sin continuar y la máquina regresó al inicio. Vuelve a empezar.');
+      navigate('/home-dashboard', { replace: true, state: { machineReleased: true, reason: 'idle' } });
+    },
+  });
   const fillHint =
     currentStageCode === '05'
     ? 'Llenado listo.'
@@ -103,6 +113,9 @@ export default function PlaceBottleUp() {
             fromInsufficientBalance: true,
           },
         });
+      } else if (err?.code === 'MACHINE_IDLE') {
+        showInfoToast(err.message);
+        navigate('/home-dashboard', { replace: true, state: { machineReleased: true, reason: 'idle' } });
       } else if (err?.code === 'MACHINE_BUSY') {
         setMachineBusyError(err);
       } else {
