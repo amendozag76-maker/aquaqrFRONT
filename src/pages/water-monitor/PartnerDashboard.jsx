@@ -55,6 +55,26 @@ function ProgressChart({ data, mini }) {
 
 const g1 = (n) => (Math.round((n || 0) * 10) / 10).toLocaleString('es-MX');
 
+// Barra con una línea blanca por cada garrafón, para contarlos a simple vista.
+function garrafonShape(baseKey, radius) {
+  return function GarrafonBar(props) {
+    const { x, y, width, height, fill, payload, value } = props;
+    if (!height || height <= 0 || !width) return null;
+    const base = baseKey ? Number(payload?.[baseKey]) || 0 : 0;
+    const amount = Array.isArray(value) ? value[1] - value[0] : Number(value) || 0;
+    if (!amount) return null;
+    const perUnit = height / amount;
+    const lines = [];
+    for (let k = Math.floor(base) + 1; k < base + amount - 0.05; k += 1) lines.push(y + height - (k - base) * perUnit);
+    const r = radius && height > 4 ? Math.min(4, width / 2) : 0;
+    const path = r ? `M${x},${y + height}V${y + r}Q${x},${y} ${x + r},${y}H${x + width - r}Q${x + width},${y} ${x + width},${y + r}V${y + height}Z` : null;
+    return <g>{path ? <path d={path} fill={fill} /> : <rect x={x} y={y} width={width} height={height} fill={fill} />}
+      {perUnit >= 3 && lines.map((ly) => <line key={ly} x1={x} x2={x + width} y1={ly} y2={ly} stroke="#fff" strokeWidth={1.5} />)}</g>;
+  };
+}
+const PaidBar = garrafonShape(null, false);
+const FreeBar = garrafonShape('Con ganancia', true);
+
 function DailyTip({ active, payload }) {
   const day = active && payload?.[0]?.payload?.raw;
   if (!day || day.future) return null;
@@ -97,8 +117,8 @@ function chartFor(key, data, mini) {
     return <ResponsiveContainer width="100%" height={height}><BarChart data={rows} margin={mini ? { top: 4, bottom: 0, left: 0, right: 0 } : { top: 8, right: 8, left: -18, bottom: 0 }}>
       {!mini && <CartesianGrid vertical={false} stroke={COLORS.grid} />}{!mini && <XAxis dataKey="dia" {...axis} interval="preserveStartEnd" />}{!mini && <YAxis {...axis} allowDecimals={false} />}
       {!mini && <Tooltip cursor={{ fill: '#00000008' }} content={<DailyTip />} />}
-      <Bar dataKey="Con ganancia" stackId="g" fill={COLORS.blue} maxBarSize={18} isAnimationActive={false} />
-      <Bar dataKey="Gratis" stackId="g" fill={COLORS.amber} radius={[4, 4, 0, 0]} maxBarSize={18} isAnimationActive={false} /></BarChart></ResponsiveContainer>;
+      <Bar dataKey="Con ganancia" stackId="g" fill={COLORS.blue} maxBarSize={18} isAnimationActive={false} shape={mini ? undefined : PaidBar} />
+      <Bar dataKey="Gratis" stackId="g" fill={COLORS.amber} radius={[4, 4, 0, 0]} maxBarSize={18} isAnimationActive={false} shape={mini ? undefined : FreeBar} /></BarChart></ResponsiveContainer>;
   }
   if (key === 'progress') return <ProgressChart data={data} mini={mini} />;
   if (key === 'hours') {
