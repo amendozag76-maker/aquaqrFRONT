@@ -442,3 +442,28 @@
 .m-calibration-current div { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .m-calibration-current span { opacity: .8; }
 .m-calibration-current strong { font-variant-numeric: tabular-nums; }
+
+/* ===== Estilo institucional de secciones en todo el panel (mismo criterio que Panel y estadísticas) ===== */
+.management-workspace {
+  --m-card-shadow: 0 1px 3px #00000014, 0 8px 24px #0000001f, 0 18px 40px -12px #00000026;
+}
+.management-workspace.management-dark { --m-card-shadow: 0 1px 3px #0000004d, 0 10px 28px #00000073; }
+/* Cuadros: más sombra en las orillas para separarlos del fondo */
+.management-workspace :is(.m-surface, .m-machine-card, .m-fleet-counters, .m-stat-card, .st-row, .st-counters > div, .al-card, .ur-row, .mt-status, .m-empty) {
+  box-shadow: var(--m-card-shadow);
+}
+.management-workspace.management-dark :is(.m-surface, .m-machine-card, .st-row, .al-card, .ur-row) { border-color: #ffffff14; }
+/* Encabezado de cada sección: barrita de marca, título fuerte y línea divisoria */
+.management-workspace .m-section-title { position: relative; padding: 2px 0 14px 14px; border-bottom: 1px solid var(--m-line); }
+.management-workspace .m-section-title::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 16px; width: 4px; border-radius: 4px; background: var(--m-accent); }
+.management-workspace .m-section-title h2 { font-size: 19px; font-weight: 700; letter-spacing: -.015em; color: var(--m-ink); }
+.management-workspace .m-section-title p { font-size: 12.5px; margin-top: 3px; }
+.management-workspace .m-feature-icon { background: color-mix(in srgb, var(--m-accent) 13%, transparent); color: var(--m-accent); }
+/* Títulos de página un poco más presentes */
+.management-workspace :is(.m-page-heading, .m-section-heading) h1,
+.management-workspace :is(.m-page-heading, .m-section-heading) h2 { font-weight: 700; letter-spacing: -.02em; }
+@media (max-width: 580px) {
+  .management-workspace .m-section-title { padding: 0 0 12px 12px; }
+  .management-workspace .m-section-title h2 { font-size: 17px; }
+  .management-workspace .m-section-title p { font-size: 11.5px; }
+}
