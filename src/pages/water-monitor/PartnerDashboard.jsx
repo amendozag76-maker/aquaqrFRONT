@@ -75,6 +75,15 @@ function garrafonShape(baseKey, radius) {
 const PaidBar = garrafonShape(null, false);
 const FreeBar = garrafonShape('Con ganancia', true);
 
+// Sección del panel con encabezado de color, para distinguir cada bloque a simple vista.
+function PdSection({ color, icon, title, sub, children, innerRef }) {
+  return <section className={`pd-section pd-sec-${color}`} ref={innerRef}>
+    <header className="pd-section-head"><span className="pd-section-icon"><Icon name={icon} size={18} /></span>
+      <div><h3>{title}</h3>{sub && <p>{sub}</p>}</div></header>
+    <div className="pd-section-body">{children}</div>
+  </section>;
+}
+
 function DailyTip({ active, payload }) {
   const day = active && payload?.[0]?.payload?.raw;
   if (!day || day.future) return null;
@@ -248,21 +257,26 @@ export default function PartnerDashboard({ machineId, machineName, request, path
     {note && <p className="m-notice">{note}</p>}
     {!data && !error && <div className="m-empty" role="status">{loading ? 'Cargando tu panel…' : ''}</div>}
     {data && <>
-      <div className="pd-kpis">{kpis.map((kpi) => <div key={kpi.key} className={`pd-kpi pd-${kpi.color}`}>
-        <span className="pd-kpi-label"><Icon name={kpi.icon} size={15} />{kpi.label}</span><strong>{kpi.value}</strong><small>{kpi.sub}</small><Change value={kpi.change} previousLabel={previousLabel} /></div>)}</div>
-      <div className="pd-big" ref={bigRef}>
-        <div className="pd-big-head"><h3>{current.title}</h3><span>{current.sub}</span></div>
-        <div className={`pd-big-chart pd-chart-${current.key}`}>{chartFor(current.key, data, false)}</div>
-        {current.key === 'daily' && <DailySplit data={data} />}
-      </div>
-      <div className="pd-thumbs">{VIEWS.map((item) => <button key={item.key} type="button" className={`pd-thumb ${view === item.key ? 'is-current' : ''}`} aria-pressed={view === item.key} onClick={() => setView(item.key)}>
-        <span>{item.title}</span><div className="pd-thumb-chart">{chartFor(item.key, data, true)}</div></button>)}</div>
-      {(data.excluded?.tests?.purchases > 0 || data.excluded?.courtesies?.purchases > 0) && <div className="pd-excluded">
-        <p className="m-kicker">NO CUENTAN COMO VENTA</p>
-        {data.excluded.tests.purchases > 0 && <span><Icon name="FlaskConical" size={14} />Pruebas del equipo Agua/24: {data.excluded.tests.purchases} despachos · {num(data.excluded.tests.garrafones)} garrafones</span>}
-        {data.excluded.courtesies.purchases > 0 && <span><Icon name="Gift" size={14} />Cortesías: {data.excluded.courtesies.purchases} despachos · {num(data.excluded.courtesies.garrafones)} garrafones</span>}
-        <small>Estos despachos no aparecen en las ventas, la gráfica ni la ganancia.</small>
-      </div>}
+      <PdSection color="teal" icon="LayoutDashboard" title="Resumen del mes" sub={`${cap(monthName(month))}${data.inProgress ? ' · en curso' : ''}`}>
+        <div className="pd-kpis">{kpis.map((kpi) => <div key={kpi.key} className={`pd-kpi pd-${kpi.color}`}>
+          <span className="pd-kpi-label"><Icon name={kpi.icon} size={15} />{kpi.label}</span><strong>{kpi.value}</strong><small>{kpi.sub}</small><Change value={kpi.change} previousLabel={previousLabel} /></div>)}</div>
+      </PdSection>
+      <PdSection color="blue" icon="BarChart3" title={current.title} sub={current.sub} innerRef={bigRef}>
+        <div className="pd-big">
+          <div className={`pd-big-chart pd-chart-${current.key}`}>{chartFor(current.key, data, false)}</div>
+          {current.key === 'daily' && <DailySplit data={data} />}
+        </div>
+      </PdSection>
+      <PdSection color="purple" icon="LayoutGrid" title="Otras gráficas" sub="Toca una para verla en grande">
+        <div className="pd-thumbs">{VIEWS.map((item) => <button key={item.key} type="button" className={`pd-thumb ${view === item.key ? 'is-current' : ''}`} aria-pressed={view === item.key} onClick={() => setView(item.key)}>
+          <span>{item.title}</span><div className="pd-thumb-chart">{chartFor(item.key, data, true)}</div></button>)}</div>
+      </PdSection>
+      {(data.excluded?.tests?.purchases > 0 || data.excluded?.courtesies?.purchases > 0) && <PdSection color="gray" icon="EyeOff" title="No cuentan como venta" sub="No aparecen en las ventas, la gráfica ni la ganancia">
+        <div className="pd-excluded">
+          {data.excluded.tests.purchases > 0 && <span><Icon name="FlaskConical" size={14} />Pruebas del equipo Agua/24: {data.excluded.tests.purchases} despachos · {num(data.excluded.tests.garrafones)} garrafones</span>}
+          {data.excluded.courtesies.purchases > 0 && <span><Icon name="Gift" size={14} />Cortesías: {data.excluded.courtesies.purchases} despachos · {num(data.excluded.courtesies.garrafones)} garrafones</span>}
+        </div>
+      </PdSection>}
       <p className="pd-foot">Ventas registradas en la app EVA para {machineName || machineId}. {data.rule?.excludePromotionFunded ? 'Tu ganancia no cuenta los garrafones regalados ni lo pagado con saldo de promoción, como dice tu contrato.' : ''}</p>
     </>}
   </section>;
