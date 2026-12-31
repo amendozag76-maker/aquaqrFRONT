@@ -98,3 +98,7 @@
 .management-dark .pd-split-paid { color: #6cb8ec; } .management-dark .pd-split-free { color: #f5c451; } .management-dark .pd-split-gain { color: #4fd1a5; }
 .management-dark .pd-split-legend { color: #b9c6d3; }
 @media (max-width: 560px) { .pd-section-head { padding: 12px 14px; } .pd-section-body { padding: 12px; } }
+.pd-range { display: inline-flex; gap: 2px; padding: 3px; margin: 0 0 10px; border-radius: 10px; background: color-mix(in srgb, var(--sec, #0f6b74) 8%, var(--m-paper)); border: 1px solid var(--m-line); }
+.pd-range button { border: 0; background: transparent; color: var(--m-muted); font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 8px; cursor: pointer; }
+.pd-range button.is-current { background: var(--m-paper); color: var(--sec, #0f6b74); box-shadow: 0 1px 3px #0000001f; }
+.management-dark .pd-range button.is-current { background: #ffffff14; color: #7fd3db; }
