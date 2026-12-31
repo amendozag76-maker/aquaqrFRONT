@@ -123,11 +123,11 @@ function chartFor(key, data, mini) {
       const paid = day.paidGarrafones ?? day.garrafones;
       return { dia: Number(day.day.slice(8)), 'Con ganancia': day.future ? null : paid, Gratis: day.future ? null : free, Ventas: day.salesCents / 100, raw: day };
     });
-    return <ResponsiveContainer width="100%" height={height}><BarChart data={rows} margin={mini ? { top: 4, bottom: 0, left: 0, right: 0 } : { top: 8, right: 8, left: -18, bottom: 0 }}>
+    return <ResponsiveContainer width="100%" height={height}><BarChart data={rows} barCategoryGap={mini ? '10%' : '6%'} margin={mini ? { top: 4, bottom: 0, left: 0, right: 0 } : { top: 8, right: 4, left: -22, bottom: 0 }}>
       {!mini && <CartesianGrid vertical={false} stroke={COLORS.grid} />}{!mini && <XAxis dataKey="dia" {...axis} interval="preserveStartEnd" />}{!mini && <YAxis {...axis} allowDecimals={false} />}
       {!mini && <Tooltip cursor={{ fill: '#00000008' }} content={<DailyTip />} />}
-      <Bar dataKey="Con ganancia" stackId="g" fill={COLORS.blue} maxBarSize={18} isAnimationActive={false} shape={mini ? undefined : PaidBar} />
-      <Bar dataKey="Gratis" stackId="g" fill={COLORS.amber} radius={[4, 4, 0, 0]} maxBarSize={18} isAnimationActive={false} shape={mini ? undefined : FreeBar} /></BarChart></ResponsiveContainer>;
+      <Bar dataKey="Con ganancia" stackId="g" fill={COLORS.blue} maxBarSize={44} isAnimationActive={false} shape={mini ? undefined : PaidBar} />
+      <Bar dataKey="Gratis" stackId="g" fill={COLORS.amber} radius={[4, 4, 0, 0]} maxBarSize={44} isAnimationActive={false} shape={mini ? undefined : FreeBar} /></BarChart></ResponsiveContainer>;
   }
   if (key === 'progress') return <ProgressChart data={data} mini={mini} />;
   if (key === 'hours') {
@@ -135,9 +135,9 @@ function chartFor(key, data, mini) {
     const from = Math.min(8, ...active.map((h) => h.hour)), to = Math.max(21, ...active.map((h) => h.hour));
     const rows = data.hours.filter((h) => h.hour >= from && h.hour <= to);
     const peak = Math.max(...rows.map((h) => h.garrafones), 0);
-    return <ResponsiveContainer width="100%" height={height}><BarChart data={rows.map((h) => ({ hora: `${h.hour} h`, Garrafones: h.garrafones }))} margin={mini ? { top: 4, bottom: 0, left: 0, right: 0 } : { top: 8, right: 8, left: -18, bottom: 0 }}>
+    return <ResponsiveContainer width="100%" height={height}><BarChart data={rows.map((h) => ({ hora: `${h.hour} h`, Garrafones: h.garrafones }))} barCategoryGap={mini ? '10%' : '8%'} margin={mini ? { top: 4, bottom: 0, left: 0, right: 0 } : { top: 8, right: 8, left: -18, bottom: 0 }}>
       {!mini && <CartesianGrid vertical={false} stroke={COLORS.grid} />}{!mini && <XAxis dataKey="hora" {...axis} interval={0} />}{!mini && <YAxis {...axis} />}{tooltip}
-      <Bar dataKey="Garrafones" radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false}>{rows.map((h) => <Cell key={h.hour} fill={peak && h.garrafones >= peak * 0.8 ? COLORS.coral : COLORS.blue} />)}</Bar></BarChart></ResponsiveContainer>;
+      <Bar dataKey="Garrafones" radius={[4, 4, 0, 0]} maxBarSize={44} isAnimationActive={false}>{rows.map((h) => <Cell key={h.hour} fill={peak && h.garrafones >= peak * 0.8 ? COLORS.coral : COLORS.blue} />)}</Bar></BarChart></ResponsiveContainer>;
   }
   if (key === 'sizes') {
     const palette = { 20: COLORS.blue, 10: COLORS.amber, 5: COLORS.aqua };
@@ -150,7 +150,7 @@ function chartFor(key, data, mini) {
   }
   if (key === 'customers') {
     const rows = data.weeks.map((w) => ({ semana: `Días ${w.label}`, Recurrentes: w.future ? null : w.recurring, Nuevos: w.future ? null : w.newCustomers }));
-    return <ResponsiveContainer width="100%" height={height}><BarChart data={rows} margin={mini ? { top: 4, bottom: 0, left: 0, right: 0 } : { top: 8, right: 8, left: -18, bottom: 0 }}>
+    return <ResponsiveContainer width="100%" height={height}><BarChart data={rows} barCategoryGap={mini ? '10%' : '6%'} margin={mini ? { top: 4, bottom: 0, left: 0, right: 0 } : { top: 8, right: 4, left: -22, bottom: 0 }}>
       {!mini && <CartesianGrid vertical={false} stroke={COLORS.grid} />}{!mini && <XAxis dataKey="semana" {...axis} />}{!mini && <YAxis {...axis} allowDecimals={false} />}{tooltip}
       <Bar dataKey="Recurrentes" stackId="c" fill={COLORS.teal} maxBarSize={34} isAnimationActive={false} />
       <Bar dataKey="Nuevos" stackId="c" fill={COLORS.amber} radius={[4, 4, 0, 0]} maxBarSize={34} isAnimationActive={false} /></BarChart></ResponsiveContainer>;
@@ -158,7 +158,7 @@ function chartFor(key, data, mini) {
   const rows = data.history.map((h) => ({ mes: cap(shortMonth(h.month)), Garrafones: h.garrafones, Ganancia: h.shareCents == null ? null : h.shareCents / 100 }));
   return <ResponsiveContainer width="100%" height={height}><ComposedChart data={rows} margin={mini ? { top: 4, bottom: 0, left: 0, right: 0 } : { top: 8, right: 8, left: -18, bottom: 0 }}>
     {!mini && <CartesianGrid vertical={false} stroke={COLORS.grid} />}{!mini && <XAxis dataKey="mes" {...axis} interval={0} />}{!mini && <YAxis {...axis} />}{tooltip}
-    <Bar dataKey="Garrafones" fill={COLORS.violet} radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
+    <Bar dataKey="Garrafones" fill={COLORS.violet} radius={[4, 4, 0, 0]} maxBarSize={44} isAnimationActive={false} />
     {!mini && <Line type="monotone" dataKey="Garrafones" stroke={COLORS.coral} strokeWidth={2} dot={{ r: 3 }} isAnimationActive={false} legendType="none" />}</ComposedChart></ResponsiveContainer>;
 }
 
