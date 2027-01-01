@@ -167,3 +167,11 @@
 .st-noiva input { margin-top: 2px; width: 18px; height: 18px; flex-shrink: 0; }
 .st-counters .st-iva { border-color: #f0d27a; background: #fff8e1; }
 .management-dark .st-noiva, .management-dark .st-counters .st-iva { background: #3a2f0f; border-color: #6b5517; }
+
+/* Cortes semanales */
+.st-inprogress { color: var(--m-accent); font-weight: 600; }
+.st-days { grid-column: 1 / -1; font-size: 12.5px; }
+.st-days summary { cursor: pointer; color: var(--m-accent); font-weight: 600; padding: 4px 0; }
+.st-days table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.st-days th, .st-days td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--m-line); }
+.st-days th { color: var(--m-muted); font-weight: 600; font-size: 11.5px; }
