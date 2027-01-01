@@ -19,11 +19,13 @@ export const monthLabel = (month) => { const [year, m] = String(month).split('-'
 const garrafones = (liters) => Math.round((Number(liters) || 0) / GARRAFON_LITERS * 10) / 10;
 const ruleText = (rule) => {
   if (rule?.type === 'EVA_FEE') return `Agua/24 retiene ${money(rule.feePerGarrafonCents)} por garrafón`;
-  if (rule?.type === 'TIERED_MONTHLY') return `Diario ${rule.percent}% · escala ${(rule.tiers || []).map((tier) => `${tier.upTo ? `≤${tier.upTo}` : 'más'}: ${tier.pct}%`).join(', ')} + IVA`;
+  if (rule?.type === 'TIERED_MONTHLY') return `Semanal ${rule.percent}% · escala ${(rule.tiers || []).map((tier) => `${tier.upTo ? `≤${tier.upTo}` : 'más'}: ${tier.pct}%`).join(', ')} + IVA`;
   return `${rule?.percent ?? 20}% de la venta + IVA ${rule?.ivaPercent ?? 16}%`;
 };
 const KIND_TITLES = { MONTHLY_DIFF: 'Diferencia por escala', REIMBURSEMENT: 'Reembolso de agua y luz' };
+const shortDay = (day) => { const d = new Date(`${day}T12:00:00Z`); return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)}`; };
 export function settlementTitle(item) {
+  if (item.kind === 'WEEK') return `Semana del ${shortDay(item.weekStart)} al ${shortDay(item.weekEnd)}`;
   return item.kind && item.kind !== 'DAILY' ? `${KIND_TITLES[item.kind] || 'Ajuste'} · ${monthLabel(item.month || item.day.slice(0, 7))}` : dayLabel(item.day);
 }
 function currentMonth() {
@@ -45,7 +47,7 @@ function PayDialog({ item, request, onClose, onPaid }) {
   const payingIva = item.status === 'PAID_NO_IVA';
   const canSkipIva = item.status === 'PENDING' && (item.ivaCents || 0) > 0;
   const [withoutIva, setWithoutIva] = useState(false);
-  const amount = payingIva ? item.ivaCents : withoutIva ? item.payableCents - item.ivaCents : item.payableCents;
+  const amount = payingIva ? (item.pendingIvaCents ?? item.ivaCents) : withoutIva ? item.payableCents - item.ivaCents : item.payableCents;
   const pick = async (event) => {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
@@ -60,7 +62,10 @@ function PayDialog({ item, request, onClose, onPaid }) {
     if (!receipt) { setError('Sube el comprobante de la transferencia'); return; }
     setBusy(true); setError('');
     try {
-      const result = await request(`/api/settlements/${encodeURIComponent(item.id)}/pay`, { method: 'POST', body: JSON.stringify({ receipt, reference: reference.trim() || undefined, withoutIva: canSkipIva && withoutIva }) });
+      const payload = { receipt, reference: reference.trim() || undefined, withoutIva: canSkipIva && withoutIva };
+      const result = item.kind === 'WEEK'
+        ? await request('/api/settlements/week/pay', { method: 'POST', body: JSON.stringify({ ...payload, machineId: item.machineId, weekStart: item.weekStart }) })
+        : await request(`/api/settlements/${encodeURIComponent(item.id)}/pay`, { method: 'POST', body: JSON.stringify(payload) });
       onPaid(result.item);
     } catch (failure) { setError(failure.message); setBusy(false); }
   };
@@ -317,7 +322,7 @@ export default function PartnerSettlements({ isAdmin, request, partners = [], in
     try { setData(await request('/api/settlements')); setError(''); } catch (failure) { setError(failure.message); }
   }, [request]);
   useEffect(() => { load(); }, [load]);
-  const items = useMemo(() => (data?.items || []).filter((item) => filter === 'ALL' || item.status === filter || (filter === 'PAID' && item.status === 'PAID_NO_IVA')), [data, filter]);
+  const items = useMemo(() => (data?.payable || data?.items || []).filter((item) => filter === 'ALL' || item.status === filter || (filter === 'PAID' && item.status === 'PAID_NO_IVA')), [data, filter]);
   const paidThisMonth = useMemo(() => (data?.items || []).filter((item) => (item.status === 'PAID' || item.status === 'PAID_NO_IVA') && item.paidAt && new Date(item.paidAt).toISOString().slice(0, 7) === currentMonth()).reduce((sum, item) => sum + item.payableCents - (item.status === 'PAID_NO_IVA' ? item.ivaCents || 0 : 0), 0), [data]);
   const partnerOptions = useMemo(() => {
     const map = new Map(partners.map((partner) => [partner.id, partner]));
@@ -326,22 +331,29 @@ export default function PartnerSettlements({ isAdmin, request, partners = [], in
   }, [partners, data]);
   const openReceipt = async (item) => {
     setBusyId(item.id);
-    try { const result = await request(`/api/settlements/${encodeURIComponent(item.id)}/receipt`); openDataUrl(result.receipt.dataUrl); }
+    try {
+      const url = item.kind === 'WEEK' ? `/api/settlements/week/receipt?machineId=${encodeURIComponent(item.machineId)}&weekStart=${item.weekStart}` : `/api/settlements/${encodeURIComponent(item.id)}/receipt`;
+      const result = await request(url); openDataUrl(result.receipt.dataUrl);
+    }
     catch (failure) { setError(failure.message); } finally { setBusyId(''); }
   };
   const unpay = async (item) => {
     setBusyId(item.id);
-    try { await request(`/api/settlements/${encodeURIComponent(item.id)}/unpay`, { method: 'POST', body: '{}' }); await load(); }
+    try {
+      if (item.kind === 'WEEK') await request('/api/settlements/week/unpay', { method: 'POST', body: JSON.stringify({ machineId: item.machineId, weekStart: item.weekStart }) });
+      else await request(`/api/settlements/${encodeURIComponent(item.id)}/unpay`, { method: 'POST', body: '{}' });
+      await load();
+    }
     catch (failure) { setError(failure.message); } finally { setBusyId(''); }
   };
 
   if (summaryOpen) return <MonthlySummary isAdmin={isAdmin} request={request} partners={partnerOptions} initialMonth={initialMonth} onClose={() => setSummaryOpen(false)} />;
   return <div className="st-page">
     <section className="st-heading"><div><p className="m-kicker">{isAdmin ? 'PAGOS A SOCIOS' : 'TUS CORTES'}</p><h1>Cortes</h1>
-      <p>{isAdmin ? 'Cada día cerrado se calcula la parte del socio al 20% + IVA; al cierre del mes se paga la diferencia por escala. Transfiere a tiempo y sube el comprobante.' : 'Lo que te corresponde de cada día de venta y el comprobante de cada transferencia.'}</p></div>
+      <p>{isAdmin ? 'Se paga por semana, de sábado a viernes, a más tardar el martes siguiente: 20% + IVA. Al cierre del mes se paga la diferencia por escala, y la luz y el agua van aparte una vez al mes.' : 'Tu pago de cada semana (sábado a viernes, se paga el martes) y el comprobante de cada transferencia.'}</p></div>
       <button type="button" className="m-button m-primary" onClick={() => setSummaryOpen(true)} disabled={isAdmin && !partnerOptions.length}><Icon name="FileText" size={16} />Resumen mensual</button></section>
     <div className="st-counters">
-      <div className={data?.overdueCount ? 'st-alert' : ''}><span>{isAdmin ? 'Por pagar' : 'Por recibir'}</span><strong>{money(data?.pendingCents)}</strong><small>{data?.pendingCount || 0} corte(s){data?.overdueCount ? ` · ${data.overdueCount} vencido(s)` : ''}</small></div>
+      <div className={(data?.payable || []).some((i) => i.overdue) ? 'st-alert' : ''}><span>{isAdmin ? 'Por pagar' : 'Por recibir'}</span><strong>{money(data?.pendingCents)}</strong><small>{(data?.payable || []).filter((i) => i.status === 'PENDING').length} pago(s){(data?.payable || []).some((i) => i.overdue) ? ` · ${(data.payable || []).filter((i) => i.overdue).length} vencido(s)` : ''}</small></div>
       <div><span>{isAdmin ? 'Pagado este mes' : 'Recibido este mes'}</span><strong>{money(paidThisMonth)}</strong><small>{monthLabel(currentMonth())}</small></div>
       {data?.ivaPendingCents > 0 && <div className="st-iva"><span>IVA pendiente de factura</span><strong>{money(data.ivaPendingCents)}</strong><small>{data.ivaPendingCount} corte(s) · se paga cuando {isAdmin ? 'el socio facture' : 'facturas'}</small></div>}
     </div>
@@ -351,7 +363,8 @@ export default function PartnerSettlements({ isAdmin, request, partners = [], in
     {data && !items.length && <div className="m-empty"><Icon name="ReceiptText" size={36} /><h2>{filter === 'PENDING' ? 'Sin cortes pendientes' : 'Aún no hay cortes'}</h2><p>Los cortes se generan solos cada día cerrado con ventas en máquinas que tienen regla de reparto.</p></div>}
     <div className="st-list">{items.map((item) => <article key={item.id} className={`st-row ${item.overdue ? 'is-overdue' : ''}`}>
       <div className="st-row-main"><strong>{settlementTitle(item)}</strong><span>{item.machine?.name || item.machineId}{isAdmin && item.partner ? ` · ${item.partner.name || item.partner.email}` : ''}</span>
-        {item.kind === 'DAILY' && item.promoExcludedCents > 0 && <small>Sin {money(item.promoExcludedCents)} de promoción</small>}</div>
+        {(item.kind === 'DAILY' || item.kind === 'WEEK') && item.promoExcludedCents > 0 && <small>Sin {money(item.promoExcludedCents)} de promoción</small>}
+        {item.kind === 'WEEK' && item.inProgress && <small className="st-inprogress">Semana en curso · se cierra el viernes</small>}</div>
       {item.kind === 'REIMBURSEMENT'
         ? <div className="st-row-figures st-row-figures-wide">{(item.detail?.reimbursements || []).map((line) => <div key={line.concept}><span>{line.concept}{line.quantity != null ? ` · ${line.quantity} ${line.unit || ''}` : ''}</span><b>{money(line.amountCents)}</b></div>)}<div className="st-pay-col"><span>A pagar</span><b>{money(item.payableCents)}</b></div></div>
         : <div className="st-row-figures">
@@ -361,15 +374,19 @@ export default function PartnerSettlements({ isAdmin, request, partners = [], in
           <div><span>IVA</span><b>{money(item.ivaCents)}</b></div>
           <div className="st-pay-col"><span>A pagar</span><b>{money(item.payableCents)}</b></div>
         </div>}
+      {item.kind === 'WEEK' && item.days?.length > 0 && <details className="st-days"><summary>Ver {item.days.length} día{item.days.length === 1 ? '' : 's'} con venta</summary>
+        <table><thead><tr><th>Día</th><th>Garrafones</th><th>Venta</th><th>A pagar</th></tr></thead><tbody>
+          {item.days.map((d) => <tr key={d.id}><td>{dayLabel(d.day)}</td><td>{garrafones(d.countedLiters ?? d.liters)}</td><td>{money(d.salesCents)}</td><td>{money(d.payableCents)}</td></tr>)}
+        </tbody></table></details>}
       <div className="st-row-status">
         {item.status === 'PAID_NO_IVA'
-          ? <span className="m-badge m-amber"><Icon name="CheckCircle2" size={13} />Pagado sin IVA · IVA pendiente {money(item.ivaCents)}</span>
+          ? <span className="m-badge m-amber"><Icon name="CheckCircle2" size={13} />Pagado sin IVA · IVA pendiente {money(item.pendingIvaCents ?? item.ivaCents)}</span>
           : item.status === 'PAID'
           ? <span className="m-badge m-green"><Icon name="CheckCircle2" size={13} />Pagado {item.paidAt ? new Date(item.paidAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }) : ''}</span>
           : <span className={`m-badge ${item.overdue ? 'm-danger-badge' : 'm-amber'}`}><Icon name="Clock3" size={13} />{item.overdue ? 'Vencido' : 'Límite'} {dayLabel(item.dueDay)}</span>}
         <div className="st-row-actions">
           {(item.status === 'PAID' || item.status === 'PAID_NO_IVA') && <button type="button" className="m-button" disabled={busyId === item.id} onClick={() => openReceipt(item)}><Icon name="Paperclip" size={15} />Comprobante</button>}
-          {isAdmin && item.status === 'PENDING' && <button type="button" className="m-button m-primary" onClick={() => setPaying(item)}><Icon name="Upload" size={15} />Marcar pagado</button>}
+          {isAdmin && item.status === 'PENDING' && !item.inProgress && <button type="button" className="m-button m-primary" onClick={() => setPaying(item)}><Icon name="Upload" size={15} />Marcar pagado</button>}
           {isAdmin && item.status === 'PAID_NO_IVA' && <button type="button" className="m-button m-primary" onClick={() => setPaying(item)}><Icon name="Upload" size={15} />Pagar IVA</button>}
           {isAdmin && (item.status === 'PAID' || item.status === 'PAID_NO_IVA') && <button type="button" className="m-button st-link" disabled={busyId === item.id} onClick={() => unpay(item)}>Deshacer</button>}
         </div>
