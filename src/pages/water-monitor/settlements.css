@@ -175,3 +175,4 @@
 .st-days table { width: 100%; border-collapse: collapse; margin-top: 6px; }
 .st-days th, .st-days td { text-align: left; padding: 5px 6px; border-bottom: 1px solid var(--m-line); }
 .st-days th { color: var(--m-muted); font-weight: 600; font-size: 11.5px; }
+.st-early { font-size: 12.5px; line-height: 1.45; }

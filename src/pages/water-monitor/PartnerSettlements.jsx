@@ -45,9 +45,13 @@ function PayDialog({ item, request, onClose, onPaid }) {
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
   // Pagar sin IVA: el socio aún no puede facturar; el IVA queda pendiente y se paga cuando facture.
   const payingIva = item.status === 'PAID_NO_IVA';
-  const canSkipIva = item.status === 'PENDING' && (item.ivaCents || 0) > 0;
+  const isWeek = item.kind === 'WEEK';
+  const baseShare = isWeek ? item.dueShareCents ?? item.shareCents : item.shareCents;
+  const baseIva = isWeek ? item.dueIvaCents ?? item.ivaCents : item.ivaCents;
+  const basePay = isWeek ? item.duePayableCents ?? item.payableCents : item.payableCents;
+  const canSkipIva = item.status === 'PENDING' && (baseIva || 0) > 0;
   const [withoutIva, setWithoutIva] = useState(false);
-  const amount = payingIva ? (item.pendingIvaCents ?? item.ivaCents) : withoutIva ? item.payableCents - item.ivaCents : item.payableCents;
+  const amount = payingIva ? (item.pendingIvaCents ?? item.ivaCents) : withoutIva ? basePay - baseIva : basePay;
   const pick = async (event) => {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
@@ -72,9 +76,10 @@ function PayDialog({ item, request, onClose, onPaid }) {
   return <ManagementDialog title={payingIva ? 'Pagar IVA pendiente' : 'Registrar transferencia'} description={`${item.partner?.name || item.partner?.email || 'Socio'} · ${settlementTitle(item)}`} busy={busy} onClose={onClose}>
     <form className="st-pay" onSubmit={submit}>
       <div className="st-pay-amount"><span>Monto a transferir</span><strong>{money(amount)}</strong><small>{item.kind === 'REIMBURSEMENT' ? 'Reembolso de agua y luz'
-        : payingIva ? 'Solo el IVA, ahora que el socio ya facturó' : withoutIva ? `${money(item.shareCents)} sin IVA · quedan ${money(item.ivaCents)} de IVA pendientes` : `${money(item.shareCents)} + IVA ${money(item.ivaCents)}`}</small></div>
+        : payingIva ? 'Solo el IVA, ahora que el socio ya facturó' : withoutIva ? `${money(baseShare)} sin IVA · quedan ${money(baseIva)} de IVA pendientes` : `${money(baseShare)} + IVA ${money(baseIva)}`}</small></div>
+      {isWeek && item.inProgress && !payingIva && <p className="m-notice st-early"><b>La semana aún no cierra.</b> Se pagan las ventas registradas hasta ahora; si entran más ventas antes del viernes, quedarán pendientes en esta misma semana.</p>}
       {canSkipIva && <label className="st-noiva"><input type="checkbox" checked={withoutIva} onChange={(event) => setWithoutIva(event.target.checked)} />
-        <span><b>Pagar sin IVA</b> — el socio todavía no puede facturar; el IVA ({money(item.ivaCents)}) queda pendiente y se paga cuando facture.</span></label>}
+        <span><b>Pagar sin IVA</b> — el socio todavía no puede facturar; el IVA ({money(baseIva)}) queda pendiente y se paga cuando facture.</span></label>}
       <label className="st-upload">
         <input type="file" accept="image/*,application/pdf" onChange={pick} />
         <Icon name={receipt ? 'FileCheck2' : 'Upload'} size={22} />
@@ -364,7 +369,8 @@ export default function PartnerSettlements({ isAdmin, request, partners = [], in
     <div className="st-list">{items.map((item) => <article key={item.id} className={`st-row ${item.overdue ? 'is-overdue' : ''}`}>
       <div className="st-row-main"><strong>{settlementTitle(item)}</strong><span>{item.machine?.name || item.machineId}{isAdmin && item.partner ? ` · ${item.partner.name || item.partner.email}` : ''}</span>
         {(item.kind === 'DAILY' || item.kind === 'WEEK') && item.promoExcludedCents > 0 && <small>Sin {money(item.promoExcludedCents)} de promoción</small>}
-        {item.kind === 'WEEK' && item.inProgress && <small className="st-inprogress">Semana en curso · se cierra el viernes</small>}</div>
+        {item.kind === 'WEEK' && item.inProgress && <small className="st-inprogress">Semana en curso · se cierra el viernes</small>}
+        {item.kind === 'WEEK' && item.partlyPaid && <small className="st-inprogress">Pagada en parte · faltan {money(item.duePayableCents)}</small>}</div>
       {item.kind === 'REIMBURSEMENT'
         ? <div className="st-row-figures st-row-figures-wide">{(item.detail?.reimbursements || []).map((line) => <div key={line.concept}><span>{line.concept}{line.quantity != null ? ` · ${line.quantity} ${line.unit || ''}` : ''}</span><b>{money(line.amountCents)}</b></div>)}<div className="st-pay-col"><span>A pagar</span><b>{money(item.payableCents)}</b></div></div>
         : <div className="st-row-figures">
@@ -386,7 +392,7 @@ export default function PartnerSettlements({ isAdmin, request, partners = [], in
           : <span className={`m-badge ${item.overdue ? 'm-danger-badge' : 'm-amber'}`}><Icon name="Clock3" size={13} />{item.overdue ? 'Vencido' : 'Límite'} {dayLabel(item.dueDay)}</span>}
         <div className="st-row-actions">
           {(item.status === 'PAID' || item.status === 'PAID_NO_IVA') && <button type="button" className="m-button" disabled={busyId === item.id} onClick={() => openReceipt(item)}><Icon name="Paperclip" size={15} />Comprobante</button>}
-          {isAdmin && item.status === 'PENDING' && !item.inProgress && <button type="button" className="m-button m-primary" onClick={() => setPaying(item)}><Icon name="Upload" size={15} />Marcar pagado</button>}
+          {isAdmin && item.status === 'PENDING' && <button type="button" className="m-button m-primary" onClick={() => setPaying(item)}><Icon name="Upload" size={15} />{item.kind === 'WEEK' && item.inProgress ? 'Pagar antes del cierre' : item.partlyPaid ? 'Pagar lo que falta' : 'Marcar pagado'}</button>}
           {isAdmin && item.status === 'PAID_NO_IVA' && <button type="button" className="m-button m-primary" onClick={() => setPaying(item)}><Icon name="Upload" size={15} />Pagar IVA</button>}
           {isAdmin && (item.status === 'PAID' || item.status === 'PAID_NO_IVA') && <button type="button" className="m-button st-link" disabled={busyId === item.id} onClick={() => unpay(item)}>Deshacer</button>}
         </div>
