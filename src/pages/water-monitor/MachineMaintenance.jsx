@@ -6,6 +6,7 @@ import { useAuth } from '@clerk/react';
 import { managementBlob } from '../../lib/management';
 import { fileToDataUrl, formatDate, imageFileToDataUrl, lateText, LEVEL_LABELS, nextSanitizationText, openDataUrl, weekdaysText } from '../../lib/maintenanceMedia';
 import '../../components/maintenance/maintenance.css';
+import Fold from './Fold';
 
 const KIND_LABELS = { SANITIZATION: 'Sanitización', TECHNICAL: 'Revisión técnica', LAB: 'Laboratorio', EVENT: 'Mantenimiento' };
 const EVENT_TYPES = [
@@ -260,7 +261,8 @@ function PartsLife({ base, request, reloadKey }) {
   useEffect(() => { let on = true; request(`${base}/components`).then((r) => on && setInfo(r)).catch((e) => on && setError(e.message)); return () => { on = false; }; }, [base, request, reloadKey]);
   const next = info?.components.filter((c) => c.installedAt).sort((a, b) => a.daysLeft - b.daysLeft)[0];
   const attention = info?.components.filter((c) => ['SOON', 'CHECK', 'DUE'].includes(c.status)).length || 0;
-  return <section className="m-surface mt-section"><div className="m-section-title"><span className="m-feature-icon"><Icon name="Gauge" size={20} /></span><div><h2>Vida de las piezas</h2><p>Cuándo toca cambiar cada pieza, por tiempo y por la calidad real del agua de entrada. Te avisamos 15 días antes.</p></div></div>
+  const subText = next ? `Próximo cambio: ${next.label} · ${fmtDate(next.dueAt)}${attention ? ` · ${attention} por atender` : ''}` : 'Cuándo toca cambiar cada filtro, la membrana y la lámpara UV.';
+  return <Fold icon="Gauge" title="Vida de las piezas" sub={subText} badge={attention ? <span className="m-badge m-amber">{attention}</span> : null}>
     {error && <p className="mt-error">{error}</p>}
     {!info && !error && <p className="mt-hint">Cargando…</p>}
     {info && <>
@@ -295,7 +297,7 @@ function PartsLife({ base, request, reloadKey }) {
         {info.history.map((h, i) => <tr key={i}><td>{h.label}</td><td>{fmtDate(h.installedAt)}</td><td>{fmtDate(h.replacedAt)}</td><td>{h.days} días</td><td>{h.liters.toLocaleString('es-MX')}</td>
           <td>{[h.water.tdsIn != null && `TDS ${h.water.tdsIn}`, h.water.hardnessIn != null && `dureza ${h.water.hardnessIn}`, h.water.chlorineIn != null && `cloro ${h.water.chlorineIn}`].filter(Boolean).join(' · ') || '—'}</td></tr>)}
       </tbody></table></div></details>}
-  </section>;
+  </Fold>;
 }
 
 export default function MachineMaintenance({ machine, isAdmin, request }) {
@@ -360,12 +362,32 @@ export default function MachineMaintenance({ machine, isAdmin, request }) {
       <StatusCard icon="ShieldCheck" title="Sello para clientes" value={status.verified ? 'Agua verificada' : 'Oculto'} detail={status.verified ? 'Visible al escanear' : 'Requiere análisis apto vigente y sanitización al día'} tone={status.verified ? 'ok' : 'neutral'} />
     </div>
 
+    <Fold icon="ClipboardPlus" title="Registrar mantenimiento" sub="Sanitización, revisión técnica, cambio de piezas o análisis de laboratorio.">
+      <nav className="mt-tabs" aria-label="Registrar mantenimiento">{tabs.map((item) => <button key={item.key} type="button" className={tab === item.key ? 'is-current' : ''} aria-current={tab === item.key ? 'page' : undefined} onClick={() => setTab(item.key)}>{item.label}</button>)}</nav>
+      {tab === 'sanitization' && <SanitizationForm key="san" onSubmit={(payload) => post('/sanitization', payload)} />}
+      {tab === 'technical' && canRecordFull && <TechnicalForm key="tech" onSubmit={(payload) => post('/technical', payload)} />}
+      {tab === 'event' && canRecordFull && <EventForm key="event" onSubmit={(payload) => post('/events', payload)} />}
+      {tab === 'lab' && canRecordFull && <LabForm key="lab" onSubmit={(payload) => post('/lab', payload)} />}
+    </Fold>
     {canRecordFull && <PartsLife base={base} request={request} reloadKey={data} />}
-    <section className="m-surface mt-section"><div className="m-section-title"><span className="m-feature-icon"><Icon name="FileDown" size={20} /></span><div><h2>Bitácoras para COFEPRIS</h2><p>Mantenimiento, limpieza y análisis de agua en un PDF listo para imprimir o mandar por WhatsApp.</p></div></div>
+    <Fold icon="History" title="Bitácora" sub={data.records.length ? `Último: ${(data.records[0].kind === 'EVENT' ? data.records[0].data?.eventLabel : KIND_LABELS[data.records[0].kind]) || ''} · ${formatDate(data.records[0].performedAt)}` : 'Todavía no hay registros.'}>
+      {!data.records.length ? <p className="mt-hint">Todavía no hay registros.</p> : <ul className="mt-log">{data.records.map((record) => <li key={record.id}>
+        <div><strong>{record.kind === 'EVENT' ? record.data?.eventLabel || KIND_LABELS.EVENT : KIND_LABELS[record.kind] || record.kind}</strong><span>{formatDate(record.performedAt)} · {record.performedBy?.name || record.performedBy?.email || 'Administrador'}</span>
+          {record.kind === 'LAB' && <span>Resultado: {record.labResult === 'APTO' ? 'Apto' : 'No apto'}{record.data?.actionTaken ? ` · Acción: ${record.data.actionTaken}` : ''}</span>}
+          {record.kind === 'TECHNICAL' && record.data?.tdsOut != null && <span>TDS {record.data.tdsIn} → {record.data.tdsOut} ppm</span>}
+          {record.kind === 'TECHNICAL' && record.data?.ph != null && <span>pH {record.data.ph} · cloro libre {record.data.freeChlorine ?? '—'} mg/L</span>}
+          {record.kind === 'TECHNICAL' && record.data?.outOfRange?.length > 0 && <span className="mt-out">Fuera de rango: {record.data.outOfRange.map((key) => FIELD_LABELS[key] || key).join(', ')}</span>}
+          {record.notes && <span>{record.notes}</span>}</div>
+        <button type="button" className="m-button" onClick={() => showMedia(record)}>{record.kind === 'LAB' ? 'Ver reporte' : media[record.id] ? 'Ocultar fotos' : 'Ver fotos'}</button>
+        {Array.isArray(media[record.id]) && <div className="mt-log-photos">{media[record.id].length ? media[record.id].map((photo, index) => <figure key={index} className="mt-log-photo"><img src={photo.src} alt={photo.label ? `Evidencia: ${photo.label}` : `Evidencia ${index + 1}`} />{photo.label && <figcaption>{photo.label}{record.data?.[photo.fieldKey] !== undefined && record.data?.[photo.fieldKey] !== null ? `: ${record.data[photo.fieldKey] === true ? 'Sí' : record.data[photo.fieldKey] === false ? 'No' : record.data[photo.fieldKey]}` : ''}</figcaption>}</figure>) : <span>Sin fotos</span>}</div>}
+      </li>)}</ul>}
+    </Fold>
+    <Fold icon="FileDown" title="Bitácoras para COFEPRIS" sub="Mantenimiento, limpieza y análisis de agua en un PDF listo para imprimir o mandar por WhatsApp.">
       <LogbookDownload machine={machine} fetchBlob={fetchBlob} />
-    </section>
-
-    <section className="m-surface mt-section"><div className="m-section-title"><span className="m-feature-icon"><Icon name="UserRoundCheck" size={20} /></span><div><h2>Encargado de sanitizar</h2><p>Por defecto la hace el socio{data.partner ? ` (${data.partner.name || data.partner.email})` : ''}. Puedes asignar a alguien de su equipo: debe estar registrado en la app.</p></div></div>
+    </Fold>
+    <Fold icon="CalendarCheck" title="Encargado y calendario" sub={`Sanitiza: ${data.sanitizer ? (data.sanitizer.name || data.sanitizer.email) : 'el socio'}${days.length ? ` · días: ${[[1, 'lun'], [2, 'mar'], [3, 'mié'], [4, 'jue'], [5, 'vie'], [6, 'sáb'], [0, 'dom']].filter(([v]) => days.includes(v)).map(([, l]) => l).join(', ')}` : ''}`}>
+      <h3 className="mt-subtitle">Encargado de sanitizar</h3>
+      <p className="mt-hint">Por defecto la hace el socio{data.partner ? ` (${data.partner.name || data.partner.email})` : ''}. Puedes asignar a alguien de su equipo: debe estar registrado en la app.</p>
       <form className="mt-assign" onSubmit={assign}><input type="email" placeholder="correo@ejemplo.com" aria-label="Correo del encargado" value={email} onChange={(event) => { setEmail(event.target.value); setAssignMsg(null); }} />
         <button className="m-button m-primary" type="submit" disabled={assigning}>{assigning ? 'Guardando…' : email.trim() ? 'Asignar' : 'Que lo haga el socio'}</button></form>
       <p className="mt-hint">Actual: {data.sanitizer ? `${data.sanitizer.name || ''} ${data.sanitizer.email}`.trim() : 'el socio'}</p>
@@ -383,28 +405,7 @@ export default function MachineMaintenance({ machine, isAdmin, request }) {
         </div>
         {techMsg && <p className={techMsg.ok ? 'mt-ok' : 'mt-error'} role="status">{techMsg.text}</p>}
       </>}
-    </section>
-
-    <section className="m-surface mt-section">
-      <nav className="mt-tabs" aria-label="Registrar mantenimiento">{tabs.map((item) => <button key={item.key} type="button" className={tab === item.key ? 'is-current' : ''} aria-current={tab === item.key ? 'page' : undefined} onClick={() => setTab(item.key)}>{item.label}</button>)}</nav>
-      {tab === 'sanitization' && <SanitizationForm key="san" onSubmit={(payload) => post('/sanitization', payload)} />}
-      {tab === 'technical' && canRecordFull && <TechnicalForm key="tech" onSubmit={(payload) => post('/technical', payload)} />}
-      {tab === 'event' && canRecordFull && <EventForm key="event" onSubmit={(payload) => post('/events', payload)} />}
-      {tab === 'lab' && canRecordFull && <LabForm key="lab" onSubmit={(payload) => post('/lab', payload)} />}
-    </section>
-
-    <section className="m-surface mt-section"><div className="m-section-title"><span className="m-feature-icon"><Icon name="History" size={20} /></span><div><h2>Bitácora</h2><p>Últimos registros de esta máquina.</p></div></div>
-      {!data.records.length ? <p className="mt-hint">Todavía no hay registros.</p> : <ul className="mt-log">{data.records.map((record) => <li key={record.id}>
-        <div><strong>{record.kind === 'EVENT' ? record.data?.eventLabel || KIND_LABELS.EVENT : KIND_LABELS[record.kind] || record.kind}</strong><span>{formatDate(record.performedAt)} · {record.performedBy?.name || record.performedBy?.email || 'Administrador'}</span>
-          {record.kind === 'LAB' && <span>Resultado: {record.labResult === 'APTO' ? 'Apto' : 'No apto'}{record.data?.actionTaken ? ` · Acción: ${record.data.actionTaken}` : ''}</span>}
-          {record.kind === 'TECHNICAL' && record.data?.tdsOut != null && <span>TDS {record.data.tdsIn} → {record.data.tdsOut} ppm</span>}
-          {record.kind === 'TECHNICAL' && record.data?.ph != null && <span>pH {record.data.ph} · cloro libre {record.data.freeChlorine ?? '—'} mg/L</span>}
-          {record.kind === 'TECHNICAL' && record.data?.outOfRange?.length > 0 && <span className="mt-out">Fuera de rango: {record.data.outOfRange.map((key) => FIELD_LABELS[key] || key).join(', ')}</span>}
-          {record.notes && <span>{record.notes}</span>}</div>
-        <button type="button" className="m-button" onClick={() => showMedia(record)}>{record.kind === 'LAB' ? 'Ver reporte' : media[record.id] ? 'Ocultar fotos' : 'Ver fotos'}</button>
-        {Array.isArray(media[record.id]) && <div className="mt-log-photos">{media[record.id].length ? media[record.id].map((photo, index) => <figure key={index} className="mt-log-photo"><img src={photo.src} alt={photo.label ? `Evidencia: ${photo.label}` : `Evidencia ${index + 1}`} />{photo.label && <figcaption>{photo.label}{record.data?.[photo.fieldKey] !== undefined && record.data?.[photo.fieldKey] !== null ? `: ${record.data[photo.fieldKey] === true ? 'Sí' : record.data[photo.fieldKey] === false ? 'No' : record.data[photo.fieldKey]}` : ''}</figcaption>}</figure>) : <span>Sin fotos</span>}</div>}
-      </li>)}</ul>}
-    </section>
+    </Fold>
   </div>;
 }
 

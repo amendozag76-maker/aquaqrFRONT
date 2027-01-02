@@ -467,3 +467,27 @@
   .management-workspace .m-section-title h2 { font-size: 17px; }
   .management-workspace .m-section-title p { font-size: 11.5px; }
 }
+
+/* ===== Encabezados de sección como franja (más fáciles de identificar) ===== */
+.management-workspace .m-surface { --sx: 26px; --sy: 26px; }
+@media (max-width: 1200px) { .management-workspace .m-surface { --sx: 23px; --sy: 23px; } }
+@media (max-width: 580px) { .management-workspace .m-surface { --sx: 17px; --sy: 20px; } }
+.management-workspace .m-surface > .m-section-title:first-child {
+  margin: calc(-1 * var(--sy)) calc(-1 * var(--sx)) 20px; padding: 16px var(--sx) 16px calc(var(--sx) + 4px);
+  border-radius: 15px 15px 0 0; border-bottom: 1px solid color-mix(in srgb, var(--m-accent) 30%, var(--m-line));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--m-accent) 17%, var(--m-paper)), color-mix(in srgb, var(--m-accent) 5%, var(--m-paper)) 75%);
+}
+.management-workspace .m-surface > .m-section-title:first-child::before { top: 0; bottom: 0; width: 5px; border-radius: 15px 0 0 0; }
+.management-workspace .m-surface > .m-section-title:first-child h2 { font-size: 20px; font-weight: 800; letter-spacing: -.02em; }
+.management-workspace .m-surface > .m-section-title:first-child .m-feature-icon { background: var(--m-accent); color: #fff; box-shadow: 0 3px 8px color-mix(in srgb, var(--m-accent) 35%, transparent); }
+.management-workspace.management-dark .m-surface > .m-section-title:first-child .m-feature-icon { color: #0c1522; }
+@media (max-width: 580px) { .management-workspace .m-surface > .m-section-title:first-child { border-radius: 12px 12px 0 0; } .management-workspace .m-surface > .m-section-title:first-child h2 { font-size: 17.5px; } }
+
+/* ===== Secciones plegables ===== */
+.m-fold-head { width: calc(100% + 2 * var(--sx)); font: inherit; color: inherit; text-align: left; cursor: pointer; border-top: 0; border-left: 0; border-right: 0; }
+.m-fold-head > div { flex: 1; min-width: 0; }
+.m-fold-head .m-badge { flex-shrink: 0; }
+.m-fold-chevron { flex-shrink: 0; color: var(--m-accent); transition: transform .2s ease; }
+.m-fold.is-open .m-fold-chevron { transform: rotate(180deg); }
+.management-workspace .m-fold:not(.is-open) > .m-section-title:first-child { margin-bottom: calc(-1 * var(--sy)); border-bottom: 0; border-radius: 15px; }
+.m-fold-head:focus-visible { outline: 2px solid var(--m-accent); outline-offset: -2px; }
