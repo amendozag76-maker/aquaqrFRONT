@@ -254,32 +254,47 @@ const PART_STATUS = { OK: ['m-green', 'Bien'], SOON: ['m-amber', 'Pronto'], CHEC
 const fmtDate = (value) => (value ? new Date(value).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Mexico_City' }) : '—');
 const fmtLife = (days) => (days >= 365 ? `${Math.round(days / 30.4)} meses` : days >= 60 ? `${Math.round(days / 30.4)} meses` : `${days} días`);
 
-// Vida de las piezas e historial de reposición.
+// Vida de las piezas e historial de reposición: tablero con una tarjeta por pieza.
 function PartsLife({ base, request, reloadKey }) {
   const [info, setInfo] = useState(null), [error, setError] = useState('');
   useEffect(() => { let on = true; request(`${base}/components`).then((r) => on && setInfo(r)).catch((e) => on && setError(e.message)); return () => { on = false; }; }, [base, request, reloadKey]);
-  return <section className="m-surface mt-section"><div className="m-section-title"><span className="m-feature-icon"><Icon name="Gauge" size={20} /></span><div><h2>Vida de las piezas</h2><p>Cuándo toca cambiar cada filtro, la membrana y la lámpara UV, por tiempo y por la calidad del agua. Te avisamos 15 días antes.</p></div></div>
+  const next = info?.components.filter((c) => c.installedAt).sort((a, b) => a.daysLeft - b.daysLeft)[0];
+  const attention = info?.components.filter((c) => ['SOON', 'CHECK', 'DUE'].includes(c.status)).length || 0;
+  return <section className="m-surface mt-section"><div className="m-section-title"><span className="m-feature-icon"><Icon name="Gauge" size={20} /></span><div><h2>Vida de las piezas</h2><p>Cuándo toca cambiar cada pieza, por tiempo y por la calidad real del agua de entrada. Te avisamos 15 días antes.</p></div></div>
     {error && <p className="mt-error">{error}</p>}
     {!info && !error && <p className="mt-hint">Cargando…</p>}
-    {info && <div className="pl-list">{info.components.map((c) => {
-      const [tone, label] = PART_STATUS[c.status] || PART_STATUS.UNKNOWN;
-      const pct = Math.min(100, c.percent || 0);
-      return <div key={c.key} className={`pl-item pl-${c.status.toLowerCase()}`}>
-        <div className="pl-head"><strong>{c.label}</strong><span className={`m-badge ${tone}`}>{label}</span></div>
-        {c.installedAt ? <>
-          <div className="pl-bar" aria-label={`${c.percent}% de vida usada`}><i style={{ width: `${pct}%` }} /></div>
-          <div className="pl-meta"><span>{c.percent}% usada · {c.usedDays} días{c.priorUseDays ? ` (${c.priorUseDays} de uso previo)` : ''}</span><span>{c.daysLeft > 0 ? `Cambio aprox. ${fmtDate(c.dueAt)} · faltan ${c.daysLeft} días` : `Venció el ${fmtDate(c.dueAt)}`}</span></div>
-          <div className="pl-meta pl-sub"><span>Instalada {fmtDate(c.installedAt)} · {c.liters.toLocaleString('es-MX')} L despachados</span><span>Vida: {fmtLife(c.lifeDays)} · {c.basis}</span></div>
-          {c.internalNote && <p className="pl-internal"><Icon name="Lock" size={12} />{c.internalNote}</p>}
-          {c.qualityNote && <p className="pl-note"><Icon name="TriangleAlert" size={14} />{c.qualityNote}</p>}
-        </> : <p className="mt-hint">Registra su instalación en "Otro mantenimiento" para empezar a medir su vida.</p>}
-      </div>;
-    })}</div>}
+    {info && <>
+      <div className="pl-summary">
+        <div><span>Próximo cambio</span><strong>{next ? next.label : '—'}</strong><small>{next ? `${fmtDate(next.dueAt)} · faltan ${next.daysLeft} días` : 'Sin piezas registradas'}</small></div>
+        <div className={attention ? 'pl-warn' : ''}><span>Requieren atención</span><strong>{attention}</strong><small>{attention ? 'Revisa las marcadas en amarillo o rojo' : 'Todas bien'}</small></div>
+      </div>
+      <div className="pl-grid">{info.components.map((c) => {
+        const [tone, label] = PART_STATUS[c.status] || PART_STATUS.UNKNOWN;
+        const pct = Math.min(100, c.percent || 0);
+        return <article key={c.key} className={`pl-card pl-${c.status.toLowerCase()}`}>
+          <header><h3>{c.label}</h3><span className={`m-badge ${tone}`}>{label}</span></header>
+          {c.installedAt ? <>
+            <div className="pl-life"><div className="pl-bar"><i style={{ width: `${pct}%` }} /></div><b>{c.percent}%</b></div>
+            <dl>
+              <div><dt>Próximo cambio</dt><dd>{fmtDate(c.dueAt)}</dd></div>
+              <div><dt>{c.daysLeft > 0 ? 'Faltan' : 'Vencida hace'}</dt><dd>{Math.abs(c.daysLeft)} días</dd></div>
+              <div><dt>Días de uso</dt><dd>{c.usedDays}{c.priorUseDays ? <small> ({c.priorUseDays} previos)</small> : null}</dd></div>
+              <div><dt>Vida esperada</dt><dd>{fmtLife(c.lifeDays)}</dd></div>
+              <div><dt>Instalada</dt><dd>{fmtDate(c.installedAt)}</dd></div>
+              <div><dt>Litros despachados</dt><dd>{c.liters.toLocaleString('es-MX')} L</dd></div>
+            </dl>
+            <p className="pl-basis"><Icon name="Info" size={13} />{c.basis}</p>
+            {c.qualityNote && <p className="pl-note"><Icon name="TriangleAlert" size={14} />{c.qualityNote}</p>}
+            {c.internalNote && <p className="pl-internal"><Icon name="Lock" size={12} />{c.internalNote}</p>}
+          </> : <p className="mt-hint">Sin registro. Regístrala en "Otro mantenimiento" para medir su vida.</p>}
+        </article>;
+      })}</div>
+    </>}
     {info?.history?.length > 0 && <details className="pl-history"><summary>Historial de reposición ({info.history.length})</summary>
-      <table><thead><tr><th>Pieza</th><th>Instalada</th><th>Cambiada</th><th>Duró</th><th>Litros</th><th>Agua de entrada</th></tr></thead><tbody>
+      <div className="pl-table"><table><thead><tr><th>Pieza</th><th>Instalada</th><th>Cambiada</th><th>Duró</th><th>Litros</th><th>Agua de entrada</th></tr></thead><tbody>
         {info.history.map((h, i) => <tr key={i}><td>{h.label}</td><td>{fmtDate(h.installedAt)}</td><td>{fmtDate(h.replacedAt)}</td><td>{h.days} días</td><td>{h.liters.toLocaleString('es-MX')}</td>
           <td>{[h.water.tdsIn != null && `TDS ${h.water.tdsIn}`, h.water.hardnessIn != null && `dureza ${h.water.hardnessIn}`, h.water.chlorineIn != null && `cloro ${h.water.chlorineIn}`].filter(Boolean).join(' · ') || '—'}</td></tr>)}
-      </tbody></table></details>}
+      </tbody></table></div></details>}
   </section>;
 }
 
