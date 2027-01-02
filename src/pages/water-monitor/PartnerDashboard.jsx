@@ -76,11 +76,12 @@ const PaidBar = garrafonShape(null, false);
 const FreeBar = garrafonShape('Con ganancia', true);
 
 // Sección del panel con encabezado de color, para distinguir cada bloque a simple vista.
-function PdSection({ color, icon, title, sub, children, innerRef }) {
-  return <section className={`pd-section pd-sec-${color}`} ref={innerRef}>
-    <header className="pd-section-head"><span className="pd-section-icon"><Icon name={icon} size={18} /></span>
-      <div><h3>{title}</h3>{sub && <p>{sub}</p>}</div></header>
-    <div className="pd-section-body">{children}</div>
+function PdSection({ color, icon, title, sub, children, innerRef, defaultOpen = true }) {
+  const [open, setOpen] = useState(defaultOpen);
+  return <section className={`pd-section pd-sec-${color} pd-fold${open ? ' is-open' : ''}`} ref={innerRef}>
+    <button type="button" className="pd-section-head pd-fold-head" aria-expanded={open} onClick={() => setOpen((value) => !value)}><span className="pd-section-icon"><Icon name={icon} size={18} /></span>
+      <div><h3>{title}</h3>{sub && <p>{sub}</p>}</div><Icon name="ChevronDown" size={20} className="m-fold-chevron" /></button>
+    {open && <div className="pd-section-body">{children}</div>}
   </section>;
 }
 
@@ -281,11 +282,11 @@ export default function PartnerDashboard({ machineId, machineName, request, path
           {current.key === 'daily' && <DailySplit data={data} />}
         </div>
       </PdSection>
-      <PdSection color="brand" icon="LayoutGrid" title="Otras gráficas" sub="Toca una para verla en grande">
+      <PdSection color="brand" icon="LayoutGrid" defaultOpen={false} title="Otras gráficas" sub="Ábrela y toca una para verla en grande">
         <div className="pd-thumbs">{VIEWS.map((item) => <button key={item.key} type="button" className={`pd-thumb ${view === item.key ? 'is-current' : ''}`} aria-pressed={view === item.key} onClick={() => setView(item.key)}>
           <span>{item.title}</span><div className="pd-thumb-chart">{chartFor(item.key, data, true)}</div></button>)}</div>
       </PdSection>
-      {(data.excluded?.tests?.purchases > 0 || data.excluded?.courtesies?.purchases > 0) && <PdSection color="muted" icon="EyeOff" title="No cuentan como venta" sub="No aparecen en las ventas, la gráfica ni la ganancia">
+      {(data.excluded?.tests?.purchases > 0 || data.excluded?.courtesies?.purchases > 0) && <PdSection color="muted" icon="EyeOff" defaultOpen={false} title="No cuentan como venta" sub="No aparecen en las ventas, la gráfica ni la ganancia">
         <div className="pd-excluded">
           {data.excluded.tests.purchases > 0 && <span><Icon name="FlaskConical" size={14} />Pruebas del equipo Agua/24: {data.excluded.tests.purchases} despachos · {num(data.excluded.tests.garrafones)} garrafones</span>}
           {data.excluded.courtesies.purchases > 0 && <span><Icon name="Gift" size={14} />Cortesías: {data.excluded.courtesies.purchases} despachos · {num(data.excluded.courtesies.garrafones)} garrafones</span>}

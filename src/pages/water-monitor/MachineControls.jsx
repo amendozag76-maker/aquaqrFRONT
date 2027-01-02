@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { calibrationFromFillTest } from '../../lib/calibration.mjs';
+import Fold from './Fold';
 import Icon from '../../components/AppIcon';
 import { getTelemetryStepInfo, pulsesToLiters } from '../water-dispensing-control/telemetry';
 
@@ -30,8 +31,9 @@ function FillCalibration({ machine, calibration, configError, busy, disabled, is
     if (ok) { setMeasured(''); setReview(null); }
   };
   const diff = review ? review.measured - review.requestedMl : 0;
-  return <section className="m-surface m-calibration">
-    <div className="m-calibration-heading"><div className="m-section-title"><span className="m-feature-icon"><Icon name="SlidersHorizontal" size={20} /></span><div><h2>Ajuste de llenado</h2><p>{machine.name || machine.id}</p></div></div>
+  const lastChange = calibration?.updatedAt ? ` · cambió ${new Date(calibration.updatedAt).toLocaleDateString('es-MX', { day: 'numeric', month: 'short' })}` : '';
+  return <Fold icon="SlidersHorizontal" title="Ajuste de llenado" className="m-calibration" sub={calibration ? `Ajuste actual: ${calibration.pulsesPerLiter.toLocaleString('es-MX')} pulsos/L${lastChange}` : 'Cargando ajuste…'}>
+    <div className="m-calibration-heading"><p className="st-muted">Prueba de llenado de {machine.name || machine.id}</p>
       <details className="m-calibration-help"><summary aria-label="Cómo hacer la prueba de llenado" title="Cómo hacer la prueba de llenado">?</summary><div><strong>Prueba de llenado</strong><p>1. Pide en la máquina un garrafón de 20 L (o 10 L / 5 L).</p><p>2. Mide con una jarra graduada cuántos mililitros salieron en realidad.</p><p>3. Escríbelo aquí: la app corrige el ajuste para que salga la cantidad exacta.</p></div></details>
     </div>
     {configError ? <p className="m-notice m-error" role="alert">{configError}</p> : !calibration ? <p role="status" className="m-notice">Cargando el ajuste de esta máquina…</p> : null}
@@ -63,7 +65,7 @@ function FillCalibration({ machine, calibration, configError, busy, disabled, is
       <label className="m-field" htmlFor="machine-ccal"><span>Capturar pulsos/L manualmente</span><div className="m-number-field"><input id="machine-ccal" className="m-input" type="number" min="1" max="65535" step="1" inputMode="numeric" value={cCalValue} disabled={disabled} onChange={(event) => setCCalValue(event.target.value)} /><span>pulsos/L</span></div></label>
       <button type="button" className="m-button m-full" disabled={disabled || !cCalValue} onClick={() => saveCalibration()}><Icon name="Save" size={17} />{busy === 'calibration' ? 'Guardando…' : 'Guardar valor manual'}</button>
     </div></details>}
-  </section>;
+  </Fold>;
 }
 
 export default function MachineControls({ ops, isAdmin = false, canAdjust = true }) {
@@ -88,8 +90,7 @@ export default function MachineControls({ ops, isAdmin = false, canAdjust = true
       </> : <p className="m-frame-empty">Todavía no se recibe una trama válida. La lectura aparecerá aquí cuando la máquina envíe sus 15 bytes.</p>}
     </section>}
     <FillCalibration machine={machine} calibration={calibration} configError={configError} busy={busy} disabled={disabled} isAdmin={isAdmin} canAdjust={canAdjust} cCalValue={cCalValue} setCCalValue={setCCalValue} saveCalibration={saveCalibration} />
-    <section className="m-surface m-components">
-      <div className="m-section-title"><span className="m-feature-icon"><Icon name="Settings2" size={20} /></span><div><h2>Controles de la máquina</h2><p>Cada botón controla un componente de {machine.id}.</p></div></div>
+    <Fold icon="Settings2" title="Controles de la máquina" className="m-components" sub={online ? `En línea · ${step.label} · encender, apagar o reiniciar` : 'Sin conexión con la máquina'}>
       {components.map((item) => <div className="m-component-row" key={item.state}>
         <div className="m-component-info"><Icon name={item.icon} size={21} /><div><h3>{item.title}</h3><p>{item.description}</p></div><span className={`m-state ${online ? telemetry?.[item.state] ? 'm-state-on' : 'm-state-off' : ''}`}>{online ? telemetry?.[item.state] ? item.activeLabel : item.inactiveLabel : 'Sin lectura'}</span></div>
         <div className="m-command-pair"><button className="m-button m-command-on" type="button" disabled={disabled} onClick={() => command(item.on, `${item.onLabel} ${item.title.toLowerCase()}`)}>{busy === item.on ? 'Enviando…' : item.onLabel}<Icon name="Play" size={14} /></button>
@@ -99,7 +100,7 @@ export default function MachineControls({ ops, isAdmin = false, canAdjust = true
         <div className="m-command-pair"><button type="button" className="m-button m-danger-soft" disabled={disabled} onClick={() => command('apagar_valvulas_forzado', 'Apagar todo')}><Icon name="PowerOff" size={16} />{busy === 'apagar_valvulas_forzado' ? 'Enviando…' : 'Apagar todo'}</button>
           <button type="button" className="m-button" disabled={disabled} onClick={() => command('reiniciar_sistema', 'Reiniciar máquina')}><Icon name="RotateCcw" size={16} />{busy === 'reiniciar_sistema' ? 'Enviando…' : 'Reiniciar máquina'}</button></div>
       </div>
-    </section>
+    </Fold>
     <section className="m-live-summary"><div><span className="m-live-dot" /><span>Estado de la máquina</span><strong>{online ? step.label : 'Esperando conexión'}</strong></div><div><span>Agua medida</span><strong>{online && calibration ? `${pulsesToLiters(telemetry.flowmeterPulses, calibration.pulsesPerLiter).toLocaleString('es-MX', { maximumFractionDigits: 2 })} L` : '—'}</strong></div><div><span>Última solicitud</span><strong>{lastCommand?.label || 'Todavía no has enviado comandos'}</strong></div></section>
     <details className="m-diagnostics"><summary>Ver diagnóstico técnico <Icon name="ChevronDown" size={16} /></summary><div><p>Respuesta: <code>{lastCommand?.response || telemetry?.error || 'Sin respuesta pendiente'}</code></p></div></details>
   </div>;
