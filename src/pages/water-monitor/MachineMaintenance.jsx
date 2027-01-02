@@ -217,7 +217,7 @@ function EventForm({ onSubmit }) {
   const today = new Date().toISOString().slice(0, 10);
   const [eventType, setEventType] = useState(''), [performedAt, setPerformedAt] = useState(today), [notes, setNotes] = useState(''), [photos, setPhotos] = useState([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(null);
-  const [priorUse, setPriorUse] = useState('');
+  const [priorUse, setPriorUse] = useState(''), [internalNote, setInternalNote] = useState('');
   const isPart = ['SEDIMENT_FILTER', 'CARBON_FILTER', 'MIXED_FILTER', 'MEMBRANE', 'UV_LAMP', 'SOFTENER_RESIN'].includes(eventType);
   const addPhoto = async (event) => {
     const file = event.target.files?.[0]; event.target.value = '';
@@ -229,7 +229,7 @@ function EventForm({ onSubmit }) {
     if (!eventType) { setError('Elige el tipo de mantenimiento'); return; }
     if (eventType === 'OTHER' && !notes.trim()) { setError('Describe el mantenimiento realizado'); return; }
     setBusy(true); setError('');
-    try { await onSubmit({ eventType, performedAt, notes, photos, priorUseDays: isPart && priorUse ? Number(priorUse) : undefined }); setSaved(EVENT_TYPES.find(([key]) => key === eventType)?.[1]); }
+    try { await onSubmit({ eventType, performedAt, notes, photos, priorUseDays: isPart && priorUse ? Number(priorUse) : undefined, internalNote: internalNote.trim() || undefined }); setSaved(EVENT_TYPES.find(([key]) => key === eventType)?.[1]); }
     catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
   if (saved) return <div className="mt-success" role="status"><Icon name="CircleCheck" size={22} /><div><strong>Mantenimiento registrado</strong><span>{saved}. Ya aparece en la bitácora.</span></div></div>;
@@ -241,6 +241,7 @@ function EventForm({ onSubmit }) {
     <label className="mt-field"><span>Fecha</span><input type="date" max={today} value={performedAt} onChange={(event) => setPerformedAt(event.target.value)} /></label>
     {isPart && <label className="mt-field"><span>Días de uso que ya traía la pieza (opcional)</span><input type="number" min="0" max="3650" inputMode="numeric" placeholder="0 si es nueva" value={priorUse} onChange={(event) => setPriorUse(event.target.value)} /></label>}
     <label className="mt-notes"><span>Notas {eventType === 'OTHER' ? '*' : '(opcional)'}</span><textarea rows={2} maxLength={500} value={notes} placeholder="Ej. Membrana 75 GPD nueva, número de lote…" onChange={(event) => setNotes(event.target.value)} /></label>
+    <label className="mt-notes"><span>Nota interna (opcional, no sale en la bitácora de COFEPRIS)</span><textarea rows={2} maxLength={300} value={internalNote} placeholder="Ej. venía de otra ubicación, proveedor, costo…" onChange={(event) => setInternalNote(event.target.value)} /></label>
     <div className="mt-photos-label">Fotos (opcional, hasta 2)</div>
     <div className="mt-photos">{photos.map((photo, index) => <div className="mt-photo" key={index}><img src={photo} alt={`Foto ${index + 1}`} /><button type="button" aria-label={`Quitar foto ${index + 1}`} onClick={() => setPhotos((current) => current.filter((_, i) => i !== index))}><Icon name="X" size={14} /></button></div>)}
       {photos.length < 2 && <label className="mt-photo-add"><Icon name="Camera" size={22} /><span>Agregar foto</span><input type="file" accept="image/*" capture="environment" onChange={addPhoto} hidden /></label>}</div>
@@ -269,6 +270,7 @@ function PartsLife({ base, request, reloadKey }) {
           <div className="pl-bar" aria-label={`${c.percent}% de vida usada`}><i style={{ width: `${pct}%` }} /></div>
           <div className="pl-meta"><span>{c.percent}% usada · {c.usedDays} días{c.priorUseDays ? ` (${c.priorUseDays} de uso previo)` : ''}</span><span>{c.daysLeft > 0 ? `Cambio aprox. ${fmtDate(c.dueAt)} · faltan ${c.daysLeft} días` : `Venció el ${fmtDate(c.dueAt)}`}</span></div>
           <div className="pl-meta pl-sub"><span>Instalada {fmtDate(c.installedAt)} · {c.liters.toLocaleString('es-MX')} L despachados</span><span>Vida: {fmtLife(c.lifeDays)} · {c.basis}</span></div>
+          {c.internalNote && <p className="pl-internal"><Icon name="Lock" size={12} />{c.internalNote}</p>}
           {c.qualityNote && <p className="pl-note"><Icon name="TriangleAlert" size={14} />{c.qualityNote}</p>}
         </> : <p className="mt-hint">Registra su instalación en "Otro mantenimiento" para empezar a medir su vida.</p>}
       </div>;
