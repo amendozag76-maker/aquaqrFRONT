@@ -9,8 +9,9 @@ import '../../components/maintenance/maintenance.css';
 
 const KIND_LABELS = { SANITIZATION: 'Sanitización', TECHNICAL: 'Revisión técnica', LAB: 'Laboratorio', EVENT: 'Mantenimiento' };
 const EVENT_TYPES = [
-  ['SEDIMENT_FILTER', 'Cambio de filtro de sedimentos'], ['CARBON_FILTER', 'Cambio de filtro de carbón'], ['MEMBRANE', 'Cambio de membrana'],
-  ['UV_LAMP', 'Cambio de lámpara UV'], ['BACKWASH', 'Retrolavado'], ['SOFTENER_REGEN', 'Regeneración del suavizador'], ['OTHER', 'Otro'],
+  ['SEDIMENT_FILTER', 'Cambio de cartucho de sedimentos'], ['CARBON_FILTER', 'Cambio de cartucho de carbón'], ['MIXED_FILTER', 'Cambio de filtro mixto'],
+  ['MEMBRANE', 'Cambio de membrana'], ['UV_LAMP', 'Cambio de lámpara UV'], ['SOFTENER_RESIN', 'Cambio de resina del suavizador'],
+  ['BACKWASH', 'Retrolavado'], ['SOFTENER_REGEN', 'Regeneración del suavizador'], ['OTHER', 'Otro'],
 ];
 
 // Revisión técnica en el orden de trabajo en sitio: tres vasos de muestra
@@ -216,6 +217,8 @@ function EventForm({ onSubmit }) {
   const today = new Date().toISOString().slice(0, 10);
   const [eventType, setEventType] = useState(''), [performedAt, setPerformedAt] = useState(today), [notes, setNotes] = useState(''), [photos, setPhotos] = useState([]);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(null);
+  const [priorUse, setPriorUse] = useState('');
+  const isPart = ['SEDIMENT_FILTER', 'CARBON_FILTER', 'MIXED_FILTER', 'MEMBRANE', 'UV_LAMP', 'SOFTENER_RESIN'].includes(eventType);
   const addPhoto = async (event) => {
     const file = event.target.files?.[0]; event.target.value = '';
     if (!file) return;
@@ -226,7 +229,7 @@ function EventForm({ onSubmit }) {
     if (!eventType) { setError('Elige el tipo de mantenimiento'); return; }
     if (eventType === 'OTHER' && !notes.trim()) { setError('Describe el mantenimiento realizado'); return; }
     setBusy(true); setError('');
-    try { await onSubmit({ eventType, performedAt, notes, photos }); setSaved(EVENT_TYPES.find(([key]) => key === eventType)?.[1]); }
+    try { await onSubmit({ eventType, performedAt, notes, photos, priorUseDays: isPart && priorUse ? Number(priorUse) : undefined }); setSaved(EVENT_TYPES.find(([key]) => key === eventType)?.[1]); }
     catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
   if (saved) return <div className="mt-success" role="status"><Icon name="CircleCheck" size={22} /><div><strong>Mantenimiento registrado</strong><span>{saved}. Ya aparece en la bitácora.</span></div></div>;
@@ -236,6 +239,7 @@ function EventForm({ onSubmit }) {
       {EVENT_TYPES.map(([key, label]) => <label key={key} className="mt-check"><input type="radio" name="event-type" value={key} checked={eventType === key} onChange={() => { setEventType(key); setError(''); }} /><span>{label}</span></label>)}
     </div></fieldset>
     <label className="mt-field"><span>Fecha</span><input type="date" max={today} value={performedAt} onChange={(event) => setPerformedAt(event.target.value)} /></label>
+    {isPart && <label className="mt-field"><span>Días de uso que ya traía la pieza (opcional)</span><input type="number" min="0" max="3650" inputMode="numeric" placeholder="0 si es nueva" value={priorUse} onChange={(event) => setPriorUse(event.target.value)} /></label>}
     <label className="mt-notes"><span>Notas {eventType === 'OTHER' ? '*' : '(opcional)'}</span><textarea rows={2} maxLength={500} value={notes} placeholder="Ej. Membrana 75 GPD nueva, número de lote…" onChange={(event) => setNotes(event.target.value)} /></label>
     <div className="mt-photos-label">Fotos (opcional, hasta 2)</div>
     <div className="mt-photos">{photos.map((photo, index) => <div className="mt-photo" key={index}><img src={photo} alt={`Foto ${index + 1}`} /><button type="button" aria-label={`Quitar foto ${index + 1}`} onClick={() => setPhotos((current) => current.filter((_, i) => i !== index))}><Icon name="X" size={14} /></button></div>)}
@@ -243,6 +247,38 @@ function EventForm({ onSubmit }) {
     {error && <p className="mt-error" role="alert">{error}</p>}
     <button className="mt-submit" type="submit" disabled={busy}>{busy ? 'Guardando…' : 'Guardar mantenimiento'}</button>
   </form>;
+}
+
+const PART_STATUS = { OK: ['m-green', 'Bien'], SOON: ['m-amber', 'Pronto'], CHECK: ['m-amber', 'Revisar'], DUE: ['m-red', 'Toca cambiar'], UNKNOWN: ['', 'Sin registro'] };
+const fmtDate = (value) => (value ? new Date(value).toLocaleDateString('es-MX', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'America/Mexico_City' }) : '—');
+const fmtLife = (days) => (days >= 365 ? `${Math.round(days / 30.4)} meses` : days >= 60 ? `${Math.round(days / 30.4)} meses` : `${days} días`);
+
+// Vida de las piezas e historial de reposición.
+function PartsLife({ base, request, reloadKey }) {
+  const [info, setInfo] = useState(null), [error, setError] = useState('');
+  useEffect(() => { let on = true; request(`${base}/components`).then((r) => on && setInfo(r)).catch((e) => on && setError(e.message)); return () => { on = false; }; }, [base, request, reloadKey]);
+  return <section className="m-surface mt-section"><div className="m-section-title"><span className="m-feature-icon"><Icon name="Gauge" size={20} /></span><div><h2>Vida de las piezas</h2><p>Cuándo toca cambiar cada filtro, la membrana y la lámpara UV, por tiempo y por la calidad del agua. Te avisamos 15 días antes.</p></div></div>
+    {error && <p className="mt-error">{error}</p>}
+    {!info && !error && <p className="mt-hint">Cargando…</p>}
+    {info && <div className="pl-list">{info.components.map((c) => {
+      const [tone, label] = PART_STATUS[c.status] || PART_STATUS.UNKNOWN;
+      const pct = Math.min(100, c.percent || 0);
+      return <div key={c.key} className={`pl-item pl-${c.status.toLowerCase()}`}>
+        <div className="pl-head"><strong>{c.label}</strong><span className={`m-badge ${tone}`}>{label}</span></div>
+        {c.installedAt ? <>
+          <div className="pl-bar" aria-label={`${c.percent}% de vida usada`}><i style={{ width: `${pct}%` }} /></div>
+          <div className="pl-meta"><span>{c.percent}% usada · {c.usedDays} días{c.priorUseDays ? ` (${c.priorUseDays} de uso previo)` : ''}</span><span>{c.daysLeft > 0 ? `Cambio aprox. ${fmtDate(c.dueAt)} · faltan ${c.daysLeft} días` : `Venció el ${fmtDate(c.dueAt)}`}</span></div>
+          <div className="pl-meta pl-sub"><span>Instalada {fmtDate(c.installedAt)} · {c.liters.toLocaleString('es-MX')} L despachados</span><span>Vida: {fmtLife(c.lifeDays)} · {c.basis}</span></div>
+          {c.qualityNote && <p className="pl-note"><Icon name="TriangleAlert" size={14} />{c.qualityNote}</p>}
+        </> : <p className="mt-hint">Registra su instalación en "Otro mantenimiento" para empezar a medir su vida.</p>}
+      </div>;
+    })}</div>}
+    {info?.history?.length > 0 && <details className="pl-history"><summary>Historial de reposición ({info.history.length})</summary>
+      <table><thead><tr><th>Pieza</th><th>Instalada</th><th>Cambiada</th><th>Duró</th><th>Litros</th><th>Agua de entrada</th></tr></thead><tbody>
+        {info.history.map((h, i) => <tr key={i}><td>{h.label}</td><td>{fmtDate(h.installedAt)}</td><td>{fmtDate(h.replacedAt)}</td><td>{h.days} días</td><td>{h.liters.toLocaleString('es-MX')}</td>
+          <td>{[h.water.tdsIn != null && `TDS ${h.water.tdsIn}`, h.water.hardnessIn != null && `dureza ${h.water.hardnessIn}`, h.water.chlorineIn != null && `cloro ${h.water.chlorineIn}`].filter(Boolean).join(' · ') || '—'}</td></tr>)}
+      </tbody></table></details>}
+  </section>;
 }
 
 export default function MachineMaintenance({ machine, isAdmin, request }) {
@@ -307,6 +343,7 @@ export default function MachineMaintenance({ machine, isAdmin, request }) {
       <StatusCard icon="ShieldCheck" title="Sello para clientes" value={status.verified ? 'Agua verificada' : 'Oculto'} detail={status.verified ? 'Visible al escanear' : 'Requiere análisis apto vigente y sanitización al día'} tone={status.verified ? 'ok' : 'neutral'} />
     </div>
 
+    {canRecordFull && <PartsLife base={base} request={request} reloadKey={data} />}
     <section className="m-surface mt-section"><div className="m-section-title"><span className="m-feature-icon"><Icon name="FileDown" size={20} /></span><div><h2>Bitácoras para COFEPRIS</h2><p>Mantenimiento, limpieza y análisis de agua en un PDF listo para imprimir o mandar por WhatsApp.</p></div></div>
       <LogbookDownload machine={machine} fetchBlob={fetchBlob} />
     </section>

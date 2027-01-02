@@ -86,7 +86,7 @@ function AlertCard({ alert, machine, request, onChanged }) {
   const wa = whatsappFor(alert, machine?.name);
   const open = !alert.resolvedAt;
   return <li className={`m-surface al-card ${open ? 'is-open' : ''}`}>
-    <div className="qj-head"><div><p className="m-kicker">{({ LOW_FLOW: 'FLUJO BAJO', AUTO_RESET: 'REINICIO AUTOMÁTICO', STUCK_MACHINE: 'MÁQUINA TRABADA' })[alert.type] || alert.type} · {formatComplaintDate(alert.createdAt)}</p><h2>{alert.title}</h2>
+    <div className="qj-head"><div><p className="m-kicker">{({ LOW_FLOW: 'FLUJO BAJO', AUTO_RESET: 'REINICIO AUTOMÁTICO', STUCK_MACHINE: 'MÁQUINA TRABADA', PART_SOON: 'PIEZA POR CAMBIAR', PART_DUE: 'TOCA CAMBIAR PIEZA', PART_CHECK: 'REVISAR PIEZA' })[alert.type] || alert.type} · {formatComplaintDate(alert.createdAt)}</p><h2>{alert.title}</h2>
       <p className="st-muted">Máquina {machine?.name ? `${machine.name} · ` : ''}{alert.machineId}</p></div>
       <span className={`m-badge ${open ? 'm-red' : 'm-green'}`}>{open ? 'Pendiente' : 'Atendida'}</span></div>
     <p>{alert.message}</p>
