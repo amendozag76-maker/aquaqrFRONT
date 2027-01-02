@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import Fold from './Fold';
 import Icon from '../../components/AppIcon';
 import ManagementDialog from './ManagementDialog';
 import { hardwareId, money } from './useMachineManagement';
@@ -66,8 +67,7 @@ function DispenseForm({ machines, isAdmin, request, onDone }) {
       navigate('/water/choose', { state: { machineId: machine.id, machineLocation: machine.location, hardwareId: hw, fromQR: true, qrInicioSent: true, qrInicioSentAt: Date.now() } });
     } catch (failure) { setError(failure.message); setBusy(false); }
   };
-  return <section className="m-surface"><div className="m-section-title"><span className="m-feature-icon"><Icon name="Droplets" size={20} /></span><div><h2>Despacho de cortesía</h2>
-    <p>Dale su agua al cliente sin cobro. La máquina despacha la cantidad exacta y queda registrado.{isAdmin ? ' Lo absorbe Agua/24.' : ' Va a tu costo: se descuenta en tu corte del mes.'}</p></div></div>
+  return <Fold icon="Droplets" title="Despacho de cortesía" sub={`Dale su agua al cliente sin cobro.${isAdmin ? ' Lo absorbe Agua/24.' : ' Va a tu costo.'}`}>
     <form className="ct-form" onSubmit={open}>
       <label className="m-field"><span>Máquina</span><select className="m-input" value={machineId} onChange={(event) => setMachineId(event.target.value)}>{machines.map((item) => <option key={item.id} value={item.id}>{item.name ? `${item.name} · ${item.id}` : item.id}</option>)}</select></label>
       <div className="m-field"><span>Cantidad</span><div className="st-meter-toggle" role="radiogroup" aria-label="Litros">{[5, 10, 20].map((value) => <button key={value} type="button" role="radio" aria-checked={liters === value} className={liters === value ? 'is-current' : ''} onClick={() => setLiters(value)}>{value} L</button>)}</div></div>
@@ -81,7 +81,7 @@ function DispenseForm({ machines, isAdmin, request, onDone }) {
     {confirming && <ConfirmDialog title="¿Despachar cortesía?" busy={busy} error={error} confirmLabel="Sí, ir a despachar"
       onCancel={() => { if (!busy) { setConfirming(false); setError(''); } }} onConfirm={confirm}
       lines={[['Máquina', machine?.name || machineId], ['Cantidad', `${liters} L sin cobro`], ['Motivo', reason.trim()], ['Quién paga', isAdmin ? 'Agua/24' : 'Tú (se descuenta en tu corte)']]} />}
-  </section>;
+  </Fold>;
 }
 
 // Abono de saldo al cliente: va a su saldo de promoción.
@@ -124,8 +124,7 @@ function CreditForm({ machines, isAdmin, presets: generalPresets, maxCents: gene
       setConfirming(false); setCustomer(null); setFound(null); setQuery(''); setReason(''); setCustom(''); onDone();
     } catch (failure) { setError(failure.message); } finally { setBusy(false); }
   };
-  return <section className="m-surface"><div className="m-section-title"><span className="m-feature-icon"><Icon name="Wallet" size={20} /></span><div><h2>Abono de saldo a cliente</h2>
-    <p>Para reclamos que llegan después (por WhatsApp): le abonas saldo y él despacha cuando quiera.{isAdmin ? ' Lo absorbe Agua/24.' : ' Va a tu costo: se descuenta en tu corte del mes.'}</p></div></div>
+  return <Fold icon="Wallet" title="Abono de saldo a cliente" sub={`Para reclamos que llegan después (WhatsApp).${isAdmin ? ' Lo absorbe Agua/24.' : ' Va a tu costo.'}`}>
     <form className="ct-form" onSubmit={open}>
       <div className="m-field ct-wide"><span>Cliente (correo o teléfono con el que se registró)</span>
         <div className="ct-search"><input className="m-input" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="cliente@correo.com o 4421234567" onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); search(); } }} />
@@ -145,7 +144,7 @@ function CreditForm({ machines, isAdmin, presets: generalPresets, maxCents: gene
     {confirming && <ConfirmDialog title="¿Abonar saldo?" busy={busy} error={error} confirmLabel="Sí, abonar"
       onCancel={() => { if (!busy) { setConfirming(false); setError(''); } }} onConfirm={confirm}
       lines={[['Cliente', customer?.name || customer?.email || '—'], ['Monto', money(amountCents)], ['Motivo', reason.trim()], ['Quién paga', isAdmin ? 'Agua/24' : 'Tú (se descuenta en tu corte)']]} />}
-  </section>;
+  </Fold>;
 }
 
 export default function Courtesies({ isAdmin, request, machines = [] }) {
@@ -166,9 +165,9 @@ export default function Courtesies({ isAdmin, request, machines = [] }) {
       <DispenseForm machines={usable} isAdmin={isAdmin} request={request} onDone={() => setVersion((v) => v + 1)} />
       <CreditForm machines={usable} isAdmin={isAdmin} presets={data?.presetsCents || [875, 1750, 3500, 7000]} maxCents={data?.maxCreditCents || 7000} request={request} onDone={() => setVersion((v) => v + 1)} />
     </>}
-    <section className="m-surface"><div className="ct-history-head"><div className="m-section-title"><span className="m-feature-icon"><Icon name="History" size={20} /></span><div><h2>Historial</h2>
-      <p>{isAdmin ? 'Todas las cortesías.' : 'Las de tus máquinas.'} Las que da el socio se descuentan en su corte del mes; las del administrador las absorbe Agua/24.</p></div></div>
-      <select className="m-input" value={month} onChange={(event) => setMonth(event.target.value)} aria-label="Mes">{lastMonths().map((value) => <option key={value} value={value}>{monthLabel(value)}</option>)}</select></div>
+    <Fold icon="History" title="Historial" sub={data ? `${items.length ? `${items.length} ${items.length === 1 ? 'cortesía' : 'cortesías'}` : 'Sin cortesías'} en ${monthLabel(month)}` : 'Cargando…'}>
+      <p className="st-muted">{isAdmin ? 'Todas las cortesías.' : 'Las de tus máquinas.'} Las que da el socio se descuentan en su corte; las del administrador las absorbe Agua/24.</p>
+      <div className="ct-history-head"><select style={{ maxWidth: 260 }} className="m-input" value={month} onChange={(event) => setMonth(event.target.value)} aria-label="Mes">{lastMonths().map((value) => <option key={value} value={value}>{monthLabel(value)}</option>)}</select></div>
       {error && <p role="alert" className="m-notice m-error">{error} <button onClick={load}>Reintentar</button></p>}
       {!data && !error && <p className="st-muted">Cargando…</p>}
       {data && !items.length && <p className="st-muted">Sin cortesías en {monthLabel(month)}.</p>}
@@ -186,6 +185,6 @@ export default function Courtesies({ isAdmin, request, machines = [] }) {
             <td>{bearerText(item.costBearer)}</td>
           </tr>)}</tbody></table></div>
       </>}
-    </section>
+    </Fold>
   </div>;
 }
