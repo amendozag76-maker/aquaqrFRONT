@@ -14,7 +14,7 @@ const FILL_OPTIONS = [{ liters: 20, label: 'Garrafón 20 L' }, { liters: 10, lab
 const ml = (value) => Number(value).toLocaleString('es-MX', { maximumFractionDigits: 0 });
 
 // Calibración por prueba de llenado: el socio solo ve mililitros, nunca pulsos.
-function FillCalibration({ machine, calibration, configError, busy, disabled, isAdmin, cCalValue, setCCalValue, saveCalibration }) {
+function FillCalibration({ machine, calibration, configError, busy, disabled, isAdmin, canAdjust = true, cCalValue, setCCalValue, saveCalibration }) {
   const [liters, setLiters] = useState(20), [measured, setMeasured] = useState(''), [review, setReview] = useState(null), [error, setError] = useState('');
   const current = calibration?.pulsesPerLiter;
   const requestedMl = liters * 1000;
@@ -41,7 +41,8 @@ function FillCalibration({ machine, calibration, configError, busy, disabled, is
         ? <>de {Number(calibration.previousPulsesPerLiter).toLocaleString('es-MX')} a {calibration.pulsesPerLiter.toLocaleString('es-MX')} pulsos/L · {new Date(calibration.updatedAt).toLocaleString('es-MX', { dateStyle: 'short', timeStyle: 'short' })}</>
         : 'Sin cambios registrados'}</strong></div>
     </div>}
-    <form className="m-fill-test" onSubmit={check}>
+    {!canAdjust && <p className="m-notice" role="note"><Icon name="LockKeyhole" size={16} /> La calibración la hace Agua/24. Si notas que el garrafón sale de más o de menos, avísanos por WhatsApp.</p>}
+    {canAdjust && <><form className="m-fill-test" onSubmit={check}>
       <div className="m-field"><span>¿Cuánto pediste?</span><div className="m-fill-options" role="radiogroup" aria-label="Cantidad pedida">
         {FILL_OPTIONS.map((option) => <button key={option.liters} type="button" role="radio" aria-checked={liters === option.liters} className={`m-chip${liters === option.liters ? ' is-on' : ''}`} disabled={disabled} onClick={() => { setLiters(option.liters); reset(); }}>{option.label}</button>)}
       </div></div>
@@ -56,6 +57,7 @@ function FillCalibration({ machine, calibration, configError, busy, disabled, is
       <div className="m-command-pair"><button type="button" className="m-button m-primary" disabled={Boolean(busy)} onClick={confirm}><Icon name="Save" size={17} />{busy === 'calibration' ? 'Guardando…' : 'Confirmar y guardar'}</button>
         <button type="button" className="m-button" disabled={Boolean(busy)} onClick={reset}>Cancelar</button></div>
     </div>}
+    </>}
     {isAdmin && <details className="m-diagnostics m-fill-tech"><summary>Detalle técnico <Icon name="ChevronDown" size={16} /></summary><div>
       <p>Ajuste actual: <code>{current ?? '—'}</code> pulsos/L{review ? <> → nuevo <code>{review.next}</code> pulsos/L</> : null}. Fórmula: nuevo = actual × ml pedidos / ml medidos.</p>
       <label className="m-field" htmlFor="machine-ccal"><span>Capturar pulsos/L manualmente</span><div className="m-number-field"><input id="machine-ccal" className="m-input" type="number" min="1" max="65535" step="1" inputMode="numeric" value={cCalValue} disabled={disabled} onChange={(event) => setCCalValue(event.target.value)} /><span>pulsos/L</span></div></label>
@@ -64,7 +66,7 @@ function FillCalibration({ machine, calibration, configError, busy, disabled, is
   </section>;
 }
 
-export default function MachineControls({ ops, isAdmin = false }) {
+export default function MachineControls({ ops, isAdmin = false, canAdjust = true }) {
   const { machine, calibration, telemetry, online, configError, cCalValue, setCCalValue, busy, command, lastCommand, saveCalibration } = ops;
   const disabled = !calibration || Boolean(busy);
   const step = getTelemetryStepInfo(telemetry?.currentStageCode || '00');
@@ -85,7 +87,7 @@ export default function MachineControls({ ops, isAdmin = false }) {
         <p className="m-frame-raw"><span>Trama completa</span><code>{frameBytes.map((byte) => byte.toUpperCase()).join('-')}</code></p>
       </> : <p className="m-frame-empty">Todavía no se recibe una trama válida. La lectura aparecerá aquí cuando la máquina envíe sus 15 bytes.</p>}
     </section>}
-    <FillCalibration machine={machine} calibration={calibration} configError={configError} busy={busy} disabled={disabled} isAdmin={isAdmin} cCalValue={cCalValue} setCCalValue={setCCalValue} saveCalibration={saveCalibration} />
+    <FillCalibration machine={machine} calibration={calibration} configError={configError} busy={busy} disabled={disabled} isAdmin={isAdmin} canAdjust={canAdjust} cCalValue={cCalValue} setCCalValue={setCCalValue} saveCalibration={saveCalibration} />
     <section className="m-surface m-components">
       <div className="m-section-title"><span className="m-feature-icon"><Icon name="Settings2" size={20} /></span><div><h2>Controles de la máquina</h2><p>Cada botón controla un componente de {machine.id}.</p></div></div>
       {components.map((item) => <div className="m-component-row" key={item.state}>
